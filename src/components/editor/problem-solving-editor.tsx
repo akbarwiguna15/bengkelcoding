@@ -5,6 +5,7 @@ import { CodeMirrorEditor } from "./codemirror-editor";
 import { PreviewPanel } from "./preview-panel";
 import { useEventRecorder } from "@/hooks/use-event-recorder";
 import { flushBuffer } from "@/lib/event-buffer";
+import { cn } from "@/lib/utils";
 
 import { cssLanguage } from "@codemirror/lang-css";
 import { Text } from "@codemirror/state";
@@ -467,15 +468,16 @@ export function ProblemSolvingEditor({
       )}
 
       <div
-        className="grid h-[480px]"
-        style={{
-          gridTemplateColumns: isSilent
-            ? "minmax(180px, 280px) 1fr 1fr"
-            : "minmax(180px, 280px) 1fr",
-        }}
+        className={cn(
+          "flex flex-col",
+          "md:grid",
+          isSilent
+            ? "md:grid-cols-[minmax(180px,250px)_1fr] md:grid-rows-[480px_300px] xl:grid-cols-[minmax(180px,250px)_1fr_1fr] xl:grid-rows-[480px]"
+            : "md:grid-cols-[minmax(180px,250px)_1fr] md:grid-rows-[480px]"
+        )}
       >
         {/* Instructions panel */}
-        <div className="bg-white p-5 overflow-y-auto border-r border-line">
+        <div className="bg-white p-5 overflow-y-auto max-h-[200px] md:max-h-none border-b md:border-b-0 md:border-r border-line">
           <h2 className="text-[15px] font-semibold mb-2.5">{title}</h2>
           <p className="text-[13px] text-text-dim leading-relaxed">
             {instructions}
@@ -490,7 +492,7 @@ export function ProblemSolvingEditor({
         </div>
 
         {/* Code editor */}
-        <div className="flex flex-col bg-ink min-w-0 overflow-y-auto">
+        <div className="flex flex-col bg-ink min-w-0 overflow-y-auto h-[350px] md:h-auto">
           <div className="flex justify-between items-center px-3 py-2 bg-ink-soft border-b border-[#2a3b32]">
             <span className="font-mono text-[12px] text-[#9fb3a8]">
               {fileName}
@@ -594,7 +596,7 @@ export function ProblemSolvingEditor({
 
         {/* Preview panel — only for silent regime (HTML/CSS) */}
         {isSilent && (
-          <div className="border-l border-line min-w-0">
+          <div className="border-t md:col-span-2 xl:col-span-1 xl:border-t-0 xl:border-l border-line min-w-0 h-[300px] md:h-auto">
             <PreviewPanel
               htmlCode={starterHtml}
               cssCode={code}
