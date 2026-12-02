@@ -472,12 +472,17 @@ export function ProblemSolvingEditor({
           "flex flex-col",
           "md:grid",
           isSilent
-            ? "md:grid-cols-[minmax(180px,250px)_1fr] md:grid-rows-[480px_300px] xl:grid-cols-[minmax(180px,250px)_1fr_1fr] xl:grid-rows-[480px]"
-            : "md:grid-cols-[minmax(180px,250px)_1fr] md:grid-rows-[480px]"
+            ? "md:grid-cols-[3fr_2fr] md:grid-rows-[auto_480px] lg:grid-cols-[minmax(150px,200px)_3fr_2fr] lg:grid-rows-[480px]"
+            : "md:grid-cols-[1fr] md:grid-rows-[auto_480px] lg:grid-cols-[minmax(150px,200px)_1fr] lg:grid-rows-[480px]"
         )}
       >
         {/* Instructions panel */}
-        <div className="bg-white p-5 overflow-y-auto max-h-[200px] md:max-h-none border-b md:border-b-0 md:border-r border-line">
+        <div className={cn(
+          "bg-white p-5 overflow-y-auto max-h-[200px] border-b border-line",
+          "md:max-h-[120px]",
+          isSilent && "md:col-span-2",
+          "lg:col-span-1 lg:max-h-none lg:border-b-0 lg:border-r"
+        )}>
           <h2 className="text-[15px] font-semibold mb-2.5">{title}</h2>
           <p className="text-[13px] text-text-dim leading-relaxed">
             {instructions}
@@ -596,7 +601,7 @@ export function ProblemSolvingEditor({
 
         {/* Preview panel — only for silent regime (HTML/CSS) */}
         {isSilent && (
-          <div className="border-t md:col-span-2 xl:col-span-1 xl:border-t-0 xl:border-l border-line min-w-0 h-[300px] md:h-auto">
+          <div className="border-t md:border-t-0 md:border-l border-line min-w-0 h-[300px] md:h-auto">
             <PreviewPanel
               htmlCode={starterHtml}
               cssCode={code}
