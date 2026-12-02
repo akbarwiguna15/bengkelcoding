@@ -181,13 +181,8 @@ function ProblemSolvingResults({ items }: { items: SubmissionRecord[] }) {
             <div className="flex flex-col">
               {sub.testCases.map((tc, i) => {
                 const detail = resultMap?.get(tc.id);
-                const isPassed = detail
-                  ? detail.passed
-                  : !resultMap && passed === total && total > 0
-                  ? true
-                  : !resultMap && passed === 0 && total > 0
-                  ? false
-                  : null;
+                const isPassed = detail ? detail.passed : null;
+                const noDetailData = !resultMap;
 
                 return (
                   <div
@@ -212,6 +207,8 @@ function ProblemSolvingResults({ items }: { items: SubmissionRecord[] }) {
                         ? "LULUS"
                         : isPassed === false
                         ? "GAGAL"
+                        : noDetailData
+                        ? "detail tidak tersedia"
                         : "—"}
                     </span>
                   </div>
