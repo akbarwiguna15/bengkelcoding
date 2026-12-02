@@ -133,6 +133,15 @@ function EmptyState({ model }: { model: string }) {
   );
 }
 
+function displayNormalizedValue(actual: string, expected: string): string {
+  if (!actual) return "(kosong)";
+  const pxMatches = expected.match(/[\d.]+px/g);
+  if (pxMatches && pxMatches.every((m) => Number.isInteger(parseFloat(m)))) {
+    return actual.replace(/[\d.]+px/g, (m) => Math.round(parseFloat(m)) + "px");
+  }
+  return actual;
+}
+
 function ProblemSolvingResults({ items }: { items: SubmissionRecord[] }) {
   if (items.length === 0) return <EmptyState model="Problem Solving" />;
 
@@ -172,7 +181,13 @@ function ProblemSolvingResults({ items }: { items: SubmissionRecord[] }) {
             <div className="flex flex-col">
               {sub.testCases.map((tc, i) => {
                 const detail = resultMap?.get(tc.id);
-                const isPassed = detail ? detail.passed : null;
+                const isPassed = detail
+                  ? detail.passed
+                  : !resultMap && passed === total && total > 0
+                  ? true
+                  : !resultMap && passed === 0 && total > 0
+                  ? false
+                  : null;
 
                 return (
                   <div
@@ -213,7 +228,7 @@ function ProblemSolvingResults({ items }: { items: SubmissionRecord[] }) {
                       className="bg-rust-soft border-l-[3px] border-rust px-3.5 py-3 mt-2 text-[12.5px] text-[#7c3a20] leading-relaxed"
                     >
                       <strong>{r.label ?? "Kriteria"}:</strong> Ditemukan nilai{" "}
-                      <code className="font-mono">{r.actual || "(kosong)"}</code> — soal
+                      <code className="font-mono">{displayNormalizedValue(r.actual, r.expected)}</code> — soal
                       meminta{" "}
                       <code className="font-mono">{r.expected}</code>.
                     </div>

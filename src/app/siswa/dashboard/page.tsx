@@ -258,7 +258,7 @@ export default function LatihanPage() {
         </div>
       )}
 
-      <div className={cn("grid gap-3.5", !activeEditor && "grid-cols-2")}>
+      <div className={cn("grid gap-3.5", !activeEditor && "grid-cols-1 md:grid-cols-2")}>
         {soalList.map((soal) => {
           if (activeEditor && activeEditor !== soal.id) return null;
           const badge = modelBadge[soal.learningModel];
@@ -283,7 +283,7 @@ export default function LatihanPage() {
               <p className="text-[12.5px] text-text-dim leading-relaxed m-0">
                 {soal.description}
               </p>
-              <div className="flex justify-between items-center mt-1">
+              <div className="flex flex-wrap justify-between items-center gap-2 mt-1">
                 <Badge variant={badge.variant}>{badge.label}</Badge>
                 {soal.status === "available" && !activeEditor && (
                   <Button

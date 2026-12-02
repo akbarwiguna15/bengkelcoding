@@ -40,6 +40,12 @@ function normalizePx(val: string): string {
   return val.replace(/[\d.]+px/g, (m) => Math.round(parseFloat(m)) + "px");
 }
 
+function hasOnlyIntegerPx(val: string): boolean {
+  const matches = val.match(/[\d.]+px/g);
+  if (!matches) return true;
+  return matches.every((m) => Number.isInteger(parseFloat(m)));
+}
+
 function evaluateCssInIframe(
   html: string,
   css: string,
@@ -84,8 +90,9 @@ function evaluateCssInIframe(
           }
           const computed = iframe.contentWindow!.getComputedStyle(el);
           const raw = computed.getPropertyValue(property).trim();
-          const actual = normalizePx(raw);
-          const expected = normalizePx(tc.expected);
+          const shouldRound = hasOnlyIntegerPx(tc.expected);
+          const actual = shouldRound ? normalizePx(raw) : raw;
+          const expected = shouldRound ? normalizePx(tc.expected) : tc.expected;
           results.push({
             testCaseId: tc.id, label: tc.label,
             passed: actual === expected,
@@ -155,6 +162,8 @@ export function ProblemSolvingEditor({
       regime,
       difficulty: "unknown",
       model: "PROBLEM_SOLVING",
+      dpr: window.devicePixelRatio,
+      zoomRatio: window.outerWidth / window.innerWidth,
     });
 
     const onPageHide = () => {
@@ -302,7 +311,11 @@ export function ProblemSolvingEditor({
       changedFromPrev: boolean;
     }) => {
       if (!data.changedFromPrev && data.trigger === "auto") return;
-      record("preview_render", data);
+      record("preview_render", {
+        ...data,
+        dpr: window.devicePixelRatio,
+        zoomRatio: window.outerWidth / window.innerWidth,
+      });
     },
     [record]
   );
@@ -457,8 +470,8 @@ export function ProblemSolvingEditor({
         className="grid h-[480px]"
         style={{
           gridTemplateColumns: isSilent
-            ? "280px 1fr 1fr"
-            : "280px 1fr",
+            ? "minmax(180px, 280px) 1fr 1fr"
+            : "minmax(180px, 280px) 1fr",
         }}
       >
         {/* Instructions panel */}
@@ -482,10 +495,10 @@ export function ProblemSolvingEditor({
             <span className="font-mono text-[12px] text-[#9fb3a8]">
               {fileName}
             </span>
-            <div className="flex gap-2 items-center">
+            <div className="flex flex-wrap gap-2 items-center">
               <button
                 onClick={handleRaiseHand}
-                className={`flex items-center gap-1.5 text-[12px] font-sans px-3 py-1 border cursor-pointer transition-colors ${
+                className={`flex items-center gap-1.5 text-[12px] font-sans px-3 py-1 border cursor-pointer transition-colors whitespace-nowrap ${
                   handRaised
                     ? "border-amber bg-amber text-white animate-pulse-slow"
                     : "border-[#3a4d43] text-[#9fb3a8] bg-transparent hover:border-amber hover:text-amber"
@@ -495,14 +508,14 @@ export function ProblemSolvingEditor({
               </button>
               <button
                 onClick={handleClose}
-                className="bg-transparent border border-[#3a4d43] text-[#cfe0d6] px-3 py-1 text-[12px] font-sans cursor-pointer hover:border-pcb"
+                className="bg-transparent border border-[#3a4d43] text-[#cfe0d6] px-3 py-1 text-[12px] font-sans cursor-pointer hover:border-pcb whitespace-nowrap"
               >
                 ← Daftar
               </button>
               <button
                 onClick={handleSubmit}
                 disabled={submitting}
-                className={`bg-copper text-white border-none px-3 py-1 text-[12px] font-sans cursor-pointer hover:opacity-85 ${submitting ? "opacity-50" : ""}`}
+                className={`bg-copper text-white border-none px-3 py-1 text-[12px] font-sans cursor-pointer hover:opacity-85 whitespace-nowrap ${submitting ? "opacity-50" : ""}`}
               >
                 {submitting ? "Mengirim..." : "Kirim jawaban"}
               </button>
