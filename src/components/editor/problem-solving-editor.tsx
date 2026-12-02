@@ -36,6 +36,10 @@ interface CssTestResult {
   expected: string;
 }
 
+function normalizePx(val: string): string {
+  return val.replace(/[\d.]+px/g, (m) => Math.round(parseFloat(m)) + "px");
+}
+
 function evaluateCssInIframe(
   html: string,
   css: string,
@@ -79,10 +83,12 @@ function evaluateCssInIframe(
             continue;
           }
           const computed = iframe.contentWindow!.getComputedStyle(el);
-          const actual = computed.getPropertyValue(property).trim();
+          const raw = computed.getPropertyValue(property).trim();
+          const actual = normalizePx(raw);
+          const expected = normalizePx(tc.expected);
           results.push({
             testCaseId: tc.id, label: tc.label,
-            passed: actual === tc.expected,
+            passed: actual === expected,
             actual, expected: tc.expected,
           });
         }

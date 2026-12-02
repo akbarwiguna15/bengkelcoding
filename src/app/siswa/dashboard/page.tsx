@@ -137,9 +137,9 @@ export default function LatihanPage() {
   const [activeEditor, setActiveEditor] = useState<string | null>(null);
   const [handRaised, setHandRaised] = useState(false);
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await fetch("/api/siswa/latihan");
       if (!res.ok) throw new Error("Gagal memuat data");
       const json = await res.json();
@@ -148,7 +148,7 @@ export default function LatihanPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Terjadi kesalahan");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -345,7 +345,7 @@ export default function LatihanPage() {
                     studentId={studentId}
                     classId={kelasId}
                     onClose={closeEditor}
-                    onSubmitDone={fetchData}
+                    onSubmitDone={() => fetchData(true)}
                   />
                 )}
 
