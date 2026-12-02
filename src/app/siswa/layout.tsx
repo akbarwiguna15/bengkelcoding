@@ -12,7 +12,7 @@ const siswaNav = [
 export default function SiswaLayout({ children }: { children: React.ReactNode }) {
   return (
     <Providers>
-      <div className="max-w-[1180px] mx-auto bg-paper min-h-screen shadow-[0_0_0_1px_var(--line)]">
+      <div className="max-w-[1600px] mx-auto bg-paper min-h-screen shadow-[0_0_0_1px_var(--line)]">
         <Header />
         <div className="flex min-h-[calc(100vh-57px)]">
           <Sidebar items={siswaNav} role="siswa" />
