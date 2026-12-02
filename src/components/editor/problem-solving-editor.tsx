@@ -472,8 +472,8 @@ export function ProblemSolvingEditor({
           "flex flex-col",
           "md:grid",
           isSilent
-            ? "md:grid-cols-[3fr_2fr] md:grid-rows-[auto_480px] lg:grid-cols-[minmax(150px,200px)_3fr_2fr] lg:grid-rows-[480px]"
-            : "md:grid-cols-[1fr] md:grid-rows-[auto_480px] lg:grid-cols-[minmax(150px,200px)_1fr] lg:grid-rows-[480px]"
+            ? "md:grid-cols-[3fr_2fr] md:grid-rows-[auto_480px] xl:grid-cols-[minmax(120px,150px)_3fr_1fr] xl:grid-rows-[480px]"
+            : "md:grid-cols-[1fr] md:grid-rows-[auto_480px] xl:grid-cols-[minmax(120px,150px)_1fr] xl:grid-rows-[480px]"
         )}
       >
         {/* Instructions panel */}
@@ -481,7 +481,7 @@ export function ProblemSolvingEditor({
           "bg-white p-5 overflow-y-auto max-h-[200px] border-b border-line",
           "md:max-h-[120px]",
           isSilent && "md:col-span-2",
-          "lg:col-span-1 lg:max-h-none lg:border-b-0 lg:border-r"
+          "xl:col-span-1 xl:max-h-none xl:border-b-0 xl:border-r"
         )}>
           <h2 className="text-[15px] font-semibold mb-2.5">{title}</h2>
           <p className="text-[13px] text-text-dim leading-relaxed">
