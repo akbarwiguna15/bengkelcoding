@@ -8,8 +8,12 @@ export const registerSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().email(),
+  email: z.string().min(1),
   password: z.string().min(1),
+});
+
+export const bulkCreateSchema = z.object({
+  names: z.array(z.string().min(1)).min(1, "Minimal satu nama siswa"),
 });
 
 export const createKelasSchema = z.object({

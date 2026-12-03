@@ -18,7 +18,7 @@ export async function GET(
     const members = await prisma.kelasMember.findMany({
       where: { kelasId },
       include: {
-        user: { select: { id: true, name: true, email: true } },
+        user: { select: { id: true, name: true, email: true, username: true } },
       },
       orderBy: { joinedAt: "asc" },
     });

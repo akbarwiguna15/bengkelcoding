@@ -3,7 +3,6 @@
 import { useState, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 
 interface KelasItem {
   id: string;
@@ -14,13 +13,82 @@ interface KelasItem {
 
 interface MemberItem {
   id: string;
-  user: { id: string; name: string; email: string };
+  user: { id: string; name: string; email: string; username: string | null };
   joinedAt: string;
 }
 
 interface PreviewStudent {
   name: string;
   email: string | null;
+}
+
+interface Credential {
+  name: string;
+  username: string | null;
+  password: string;
+}
+
+function parseNames(raw: string): { names: string[]; blankLines: number } {
+  const lines = raw.split("\n");
+  let blankLines = 0;
+  const names: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.replace(/^\d+[.)]\s*/, "").replace(/\s+/g, " ").trim();
+    if (!trimmed) {
+      blankLines++;
+      continue;
+    }
+    names.push(trimmed);
+  }
+  return { names, blankLines };
+}
+
+function downloadCSV(students: Credential[], kelasName: string) {
+  const BOM = "﻿";
+  const header = "No,Nama,Username,Password\n";
+  const rows = students
+    .map((s, i) => `${i + 1},"${s.name}",${s.username ?? ""},${s.password}`)
+    .join("\n");
+  const blob = new Blob([BOM + header + rows], {
+    type: "text/csv;charset=utf-8;",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `kredensial-${kelasName.toLowerCase().replace(/\s+/g, "-")}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function openPrintCredentials(students: Credential[], kelasName: string) {
+  const rows = students
+    .map(
+      (s, i) =>
+        `<tr><td style="padding:4px 12px;border:1px solid #ddd;text-align:center">${i + 1}</td>` +
+        `<td style="padding:4px 12px;border:1px solid #ddd">${s.name}</td>` +
+        `<td style="padding:4px 12px;border:1px solid #ddd;font-family:monospace">${s.username ?? ""}</td>` +
+        `<td style="padding:4px 12px;border:1px solid #ddd;font-family:monospace;letter-spacing:1px">${s.password}</td></tr>`
+    )
+    .join("");
+
+  const html =
+    `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Kredensial ${kelasName}</title>` +
+    `<style>body{font-family:system-ui,sans-serif;padding:24px}h2{margin:0 0 4px}` +
+    `.sub{color:#666;font-size:13px;margin:0 0 16px}table{border-collapse:collapse;width:100%;font-size:13px}` +
+    `th{background:#f5f5f5;padding:6px 12px;border:1px solid #ddd;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.5px}</style>` +
+    `</head><body><h2>Kredensial Siswa &mdash; ${kelasName}</h2>` +
+    `<p class="sub">Password hanya ditampilkan sekali. Simpan halaman ini.</p>` +
+    `<table><thead><tr><th>No</th><th>Nama</th><th>Username</th><th>Password</th></tr></thead>` +
+    `<tbody>${rows}</tbody></table></body></html>`;
+
+  const w = window.open("", "_blank");
+  if (w) {
+    w.document.write(html);
+    w.document.close();
+    w.print();
+  }
 }
 
 export default function KelolaKelasPage() {
@@ -35,13 +103,38 @@ export default function KelolaKelasPage() {
   const [loadingMembers, setLoadingMembers] = useState(false);
 
   const [importTarget, setImportTarget] = useState<string | null>(null);
-  const [importPreview, setImportPreview] = useState<PreviewStudent[] | null>(null);
+  const [importPreview, setImportPreview] = useState<PreviewStudent[] | null>(
+    null
+  );
   const [importing, setImporting] = useState(false);
-  const [importResult, setImportResult] = useState<{ imported: number; skipped: number } | null>(null);
+  const [importResult, setImportResult] = useState<{
+    imported: number;
+    skipped: number;
+  } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [uploadingPreview, setUploadingPreview] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const [bulkTarget, setBulkTarget] = useState<string | null>(null);
+  const [bulkNames, setBulkNames] = useState("");
+  const [bulkParsed, setBulkParsed] = useState<{
+    names: string[];
+    blankLines: number;
+  } | null>(null);
+  const [bulkCreating, setBulkCreating] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+
+  const [credentials, setCredentials] = useState<Credential[] | null>(null);
+  const [credentialKelas, setCredentialKelas] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+
+  const [resetting, setResetting] = useState<string | null>(null);
+  const [resetResult, setResetResult] = useState<Credential | null>(null);
+
+  const [bulkResetting, setBulkResetting] = useState<string | null>(null);
 
   const fetchClasses = useCallback(async () => {
     try {
@@ -174,6 +267,118 @@ export default function KelolaKelasPage() {
     setImportFile(null);
   }
 
+  /* ── Bulk create ── */
+
+  function startBulkCreate(kelasId: string) {
+    setBulkTarget(kelasId);
+    setBulkNames("");
+    setBulkParsed(null);
+    setBulkError(null);
+  }
+
+  function handleParseBulk() {
+    const parsed = parseNames(bulkNames);
+    if (parsed.names.length === 0) {
+      setBulkError("Tidak ada nama yang terbaca. Tempel satu nama per baris.");
+      return;
+    }
+    setBulkError(null);
+    setBulkParsed(parsed);
+  }
+
+  async function handleConfirmBulk() {
+    if (!bulkTarget || !bulkParsed) return;
+    setBulkCreating(true);
+    setBulkError(null);
+
+    try {
+      const res = await fetch(`/api/kelas/${bulkTarget}/bulk-create`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ names: bulkParsed.names }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBulkError(data.error);
+        return;
+      }
+      const kelas = classes.find((k) => k.id === bulkTarget);
+      setCredentials(data.students);
+      setCredentialKelas(
+        kelas ? { id: kelas.id, name: kelas.name } : { id: bulkTarget, name: "Kelas" }
+      );
+      setBulkTarget(null);
+      setBulkParsed(null);
+      setBulkNames("");
+      await fetchClasses();
+      if (activeKelas === bulkTarget) {
+        const memRes = await fetch(`/api/kelas/${bulkTarget}/members`);
+        if (memRes.ok) setMembers(await memRes.json());
+      }
+    } catch {
+      setBulkError("Gagal membuat akun siswa");
+    } finally {
+      setBulkCreating(false);
+    }
+  }
+
+  function cancelBulk() {
+    setBulkTarget(null);
+    setBulkNames("");
+    setBulkParsed(null);
+    setBulkError(null);
+  }
+
+  /* ── Password reset ── */
+
+  async function handleResetPassword(kelasId: string, userId: string) {
+    setResetting(userId);
+    try {
+      const res = await fetch(
+        `/api/kelas/${kelasId}/members/${userId}/reset-password`,
+        { method: "POST" }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Gagal mereset password");
+        return;
+      }
+      setResetResult(data);
+    } catch {
+      alert("Gagal mereset password");
+    } finally {
+      setResetting(null);
+    }
+  }
+
+  async function handleBulkResetPasswords(kelasId: string) {
+    setBulkResetting(kelasId);
+    try {
+      const res = await fetch(`/api/kelas/${kelasId}/reset-passwords`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || "Gagal mereset password");
+        return;
+      }
+      const kelas = classes.find((k) => k.id === kelasId);
+      setCredentials(data.students);
+      setCredentialKelas(
+        kelas ? { id: kelas.id, name: kelas.name } : { id: kelasId, name: "Kelas" }
+      );
+    } catch {
+      alert("Gagal mereset password");
+    } finally {
+      setBulkResetting(null);
+    }
+  }
+
+  function closeCredentials() {
+    setCredentials(null);
+    setCredentialKelas(null);
+  }
+
   return (
     <div className="animate-fade-in">
       <div className="flex items-start justify-between mb-6">
@@ -181,8 +386,8 @@ export default function KelolaKelasPage() {
           <h1 className="text-[20px] font-semibold mb-1">Kelola kelas</h1>
           <p className="text-[13.5px] text-text-dim max-w-[520px]">
             Buat kelas baru dan kelola daftar siswa. Siswa bisa ditambahkan
-            lewat import file Excel/PDF atau bergabung mandiri memakai kode
-            kelas.
+            lewat import file Excel/PDF, pembuatan massal, atau bergabung
+            mandiri memakai kode kelas.
           </p>
         </div>
         {!creating && (
@@ -206,7 +411,10 @@ export default function KelolaKelasPage() {
             autoFocus
           />
           <div className="flex gap-2">
-            <Button onClick={handleCreate} disabled={saving || !newName.trim()}>
+            <Button
+              onClick={handleCreate}
+              disabled={saving || !newName.trim()}
+            >
               {saving ? "Menyimpan..." : "Simpan kelas"}
             </Button>
             <Button
@@ -231,7 +439,7 @@ export default function KelolaKelasPage() {
         onChange={handleFileSelect}
       />
 
-      {/* Import preview modal */}
+      {/* Import preview modal (existing) */}
       {(importPreview || importError || importResult) && importTarget && (
         <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4">
           <Card className="p-6 max-w-[520px] w-full max-h-[80vh] overflow-y-auto">
@@ -239,8 +447,8 @@ export default function KelolaKelasPage() {
               {importResult
                 ? "Import selesai"
                 : importError
-                ? "Gagal import"
-                : "Preview daftar siswa"}
+                  ? "Gagal import"
+                  : "Preview daftar siswa"}
             </h2>
 
             {importError && (
@@ -255,7 +463,9 @@ export default function KelolaKelasPage() {
                   <strong>{importResult.imported}</strong> siswa berhasil
                   ditambahkan
                   {importResult.skipped > 0 && (
-                    <>, <strong>{importResult.skipped}</strong> sudah terdaftar</>
+                    <>
+                      , <strong>{importResult.skipped}</strong> sudah terdaftar
+                    </>
                   )}
                 </div>
               </div>
@@ -264,8 +474,8 @@ export default function KelolaKelasPage() {
             {importPreview && (
               <>
                 <p className="text-[13px] text-text-dim mt-2 mb-3">
-                  {importPreview.length} siswa ditemukan dalam file. Periksa
-                  dan konfirmasi untuk melanjutkan import.
+                  {importPreview.length} siswa ditemukan dalam file. Periksa dan
+                  konfirmasi untuk melanjutkan import.
                 </p>
                 <div className="border border-line max-h-[300px] overflow-y-auto mb-4">
                   <table className="w-full text-[13px]">
@@ -317,6 +527,217 @@ export default function KelolaKelasPage() {
         </div>
       )}
 
+      {/* Bulk create modal */}
+      {bulkTarget && (
+        <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4">
+          <Card className="p-6 max-w-[520px] w-full max-h-[80vh] overflow-y-auto">
+            <h2 className="text-[16px] font-semibold mb-1">
+              Tambah siswa massal
+            </h2>
+            <p className="text-[13px] text-text-dim mb-4">
+              {classes.find((k) => k.id === bulkTarget)?.name} &mdash; Tempel
+              daftar nama, satu nama per baris.
+            </p>
+
+            {bulkError && (
+              <div className="bg-rust-soft border-l-[3px] border-rust px-4 py-3 mb-3 text-[13px]">
+                {bulkError}
+              </div>
+            )}
+
+            {!bulkParsed ? (
+              <>
+                <textarea
+                  value={bulkNames}
+                  onChange={(e) => setBulkNames(e.target.value)}
+                  placeholder={"Ahmad Fauzan\nBunga Amelia\nCitra Dewi\n..."}
+                  className="w-full border border-line bg-white px-3 py-2.5 text-[13.5px] font-sans text-text-primary min-h-[180px] resize-y mb-3"
+                  autoFocus
+                />
+                <div className="flex gap-2">
+                  <Button
+                    onClick={handleParseBulk}
+                    disabled={!bulkNames.trim()}
+                  >
+                    Proses nama
+                  </Button>
+                  <Button variant="ghost" onClick={cancelBulk}>
+                    Batal
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="bg-paper-dim border border-line px-4 py-3 mb-3 text-[13px]">
+                  <strong>{bulkParsed.names.length}</strong> nama terbaca
+                  {bulkParsed.blankLines > 0 && (
+                    <span className="text-text-dim">
+                      , {bulkParsed.blankLines} baris kosong diabaikan
+                    </span>
+                  )}
+                </div>
+                <div className="border border-line max-h-[250px] overflow-y-auto mb-4">
+                  <table className="w-full text-[13px]">
+                    <thead>
+                      <tr className="bg-paper-dim">
+                        <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold w-10">
+                          No
+                        </th>
+                        <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
+                          Nama
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bulkParsed.names.map((name, i) => (
+                        <tr key={i} className="border-t border-line">
+                          <td className="px-3 py-1.5 text-text-dim">
+                            {i + 1}
+                          </td>
+                          <td className="px-3 py-1.5">{name}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    onClick={handleConfirmBulk}
+                    disabled={bulkCreating}
+                  >
+                    {bulkCreating
+                      ? "Membuat akun..."
+                      : `Buat ${bulkParsed.names.length} akun`}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setBulkParsed(null);
+                      setBulkError(null);
+                    }}
+                  >
+                    Kembali
+                  </Button>
+                  <Button variant="ghost" onClick={cancelBulk}>
+                    Batal
+                  </Button>
+                </div>
+              </>
+            )}
+          </Card>
+        </div>
+      )}
+
+      {/* Credential display modal (shared by bulk create & bulk reset) */}
+      {credentials && credentialKelas && (
+        <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4">
+          <Card className="p-6 max-w-[640px] w-full max-h-[85vh] overflow-y-auto">
+            <h2 className="text-[16px] font-semibold mb-1">
+              Kredensial siswa &mdash; {credentialKelas.name}
+            </h2>
+            <div className="bg-amber/10 border-l-[3px] border-amber px-4 py-3 mt-2 mb-4 text-[12.5px]">
+              <strong>Password hanya ditampilkan sekali.</strong> Cetak atau
+              unduh CSV sebelum menutup halaman ini. Setelah ditutup, password
+              tidak bisa dilihat lagi &mdash; hanya bisa direset.
+            </div>
+
+            <div className="border border-line max-h-[400px] overflow-y-auto mb-4">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="bg-paper-dim sticky top-0">
+                    <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold w-10">
+                      No
+                    </th>
+                    <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
+                      Nama
+                    </th>
+                    <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
+                      Username
+                    </th>
+                    <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
+                      Password
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {credentials.map((s, i) => (
+                    <tr key={i} className="border-t border-line">
+                      <td className="px-3 py-1.5 text-text-dim">{i + 1}</td>
+                      <td className="px-3 py-1.5">{s.name}</td>
+                      <td className="px-3 py-1.5 font-mono text-[12px]">
+                        {s.username}
+                      </td>
+                      <td className="px-3 py-1.5 font-mono text-[12px] tracking-wider">
+                        {s.password}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex gap-2">
+              <Button
+                onClick={() =>
+                  openPrintCredentials(credentials, credentialKelas.name)
+                }
+              >
+                Cetak
+              </Button>
+              <Button
+                variant="sm"
+                onClick={() =>
+                  downloadCSV(credentials, credentialKelas.name)
+                }
+              >
+                Unduh CSV
+              </Button>
+              <div className="flex-1" />
+              <Button variant="ghost" onClick={closeCredentials}>
+                Tutup
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Single reset result modal */}
+      {resetResult && (
+        <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4">
+          <Card className="p-6 max-w-[400px] w-full">
+            <h2 className="text-[16px] font-semibold mb-1">
+              Password baru
+            </h2>
+            <div className="bg-amber/10 border-l-[3px] border-amber px-4 py-3 mt-2 mb-4 text-[12.5px]">
+              Password hanya ditampilkan sekali.
+            </div>
+            <div className="border border-line p-4 text-[13px] space-y-2">
+              <div>
+                <span className="text-text-dim">Nama:</span>{" "}
+                {resetResult.name}
+              </div>
+              <div>
+                <span className="text-text-dim">Username:</span>{" "}
+                <span className="font-mono">
+                  {resetResult.username ?? resetResult.name}
+                </span>
+              </div>
+              <div>
+                <span className="text-text-dim">Password baru:</span>{" "}
+                <span className="font-mono tracking-wider text-[15px] font-semibold">
+                  {resetResult.password}
+                </span>
+              </div>
+            </div>
+            <div className="flex gap-2 mt-4">
+              <Button variant="ghost" onClick={() => setResetResult(null)}>
+                Tutup
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
       {/* Class list */}
       {loaded && classes.length === 0 && !creating && (
         <Card className="p-8 text-center text-text-dim text-[13.5px]">
@@ -330,21 +751,25 @@ export default function KelolaKelasPage() {
             <div className="flex items-center gap-4 px-5 py-4">
               <div className="flex-1 min-w-0">
                 <div className="font-semibold text-[15px]">{k.name}</div>
-                <div className="text-[12.5px] text-text-dim mt-0.5 flex items-center gap-3">
+                <div className="text-[12.5px] text-text-dim mt-0.5 flex items-center gap-3 flex-wrap">
                   <span>{k._count.members} siswa</span>
                   <span className="text-line">|</span>
                   <span>{k._count.assignments} soal</span>
                   <span className="text-line">|</span>
-                  <span className="font-mono">
-                    Kode: {k.joinCode}
-                  </span>
+                  <span className="font-mono">Kode: {k.joinCode}</span>
                 </div>
               </div>
-              <div className="flex gap-2 flex-shrink-0">
+              <div className="flex gap-2 flex-shrink-0 flex-wrap">
+                <Button
+                  variant="sm"
+                  onClick={() => startBulkCreate(k.id)}
+                >
+                  Tambah siswa
+                </Button>
                 <Button variant="sm" onClick={() => startImport(k.id)}>
                   {uploadingPreview && importTarget === k.id
                     ? "Membaca..."
-                    : "Import siswa"}
+                    : "Import file"}
                 </Button>
                 <Button
                   variant="sm"
@@ -362,30 +787,75 @@ export default function KelolaKelasPage() {
                   <div className="text-[13px] text-text-dim">Memuat...</div>
                 ) : members.length === 0 ? (
                   <div className="text-[13px] text-text-dim">
-                    Belum ada siswa di kelas ini. Import dari file atau
-                    bagikan kode kelas{" "}
+                    Belum ada siswa di kelas ini. Tambah siswa atau bagikan
+                    kode kelas{" "}
                     <span className="font-mono font-semibold text-text-primary">
                       {k.joinCode}
                     </span>{" "}
                     ke siswa.
                   </div>
                 ) : (
-                  <div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
-                    {members.map((m, i) => (
-                      <div
-                        key={m.id}
-                        className="flex items-center gap-2.5 py-1.5 text-[13px]"
+                  <>
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-[12px] text-text-dim">
+                        {members.length} siswa terdaftar
+                      </span>
+                      <Button
+                        variant="sm"
+                        onClick={() => handleBulkResetPasswords(k.id)}
+                        disabled={bulkResetting === k.id}
                       >
-                        <span className="text-text-dim font-mono text-[11px] w-5 text-right">
-                          {i + 1}
-                        </span>
-                        <span>{m.user.name}</span>
-                        <span className="text-[11px] text-text-dim font-mono truncate">
-                          {m.user.email}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                        {bulkResetting === k.id
+                          ? "Mereset..."
+                          : "Reset semua password"}
+                      </Button>
+                    </div>
+                    <div className="border border-line bg-white overflow-x-auto">
+                      <table className="w-full text-[13px]">
+                        <thead>
+                          <tr className="bg-paper-dim">
+                            <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold w-8">
+                              No
+                            </th>
+                            <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
+                              Nama
+                            </th>
+                            <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
+                              Username
+                            </th>
+                            <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold w-20">
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {members.map((m, i) => (
+                            <tr key={m.id} className="border-t border-line">
+                              <td className="px-3 py-1.5 text-text-dim">
+                                {i + 1}
+                              </td>
+                              <td className="px-3 py-1.5">{m.user.name}</td>
+                              <td className="px-3 py-1.5 font-mono text-[12px] text-text-dim">
+                                {m.user.username || m.user.email}
+                              </td>
+                              <td className="px-3 py-1.5 text-right">
+                                <button
+                                  className="text-[11.5px] text-pcb hover:underline disabled:opacity-50"
+                                  onClick={() =>
+                                    handleResetPassword(k.id, m.user.id)
+                                  }
+                                  disabled={resetting === m.user.id}
+                                >
+                                  {resetting === m.user.id
+                                    ? "..."
+                                    : "Reset pw"}
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -396,13 +866,13 @@ export default function KelolaKelasPage() {
       {/* Help text */}
       {loaded && classes.length > 0 && (
         <div className="mt-6 text-[12.5px] text-text-dim leading-relaxed max-w-[560px]">
-          <strong>Format file import:</strong> File Excel (.xlsx) harus punya
-          kolom <span className="font-mono">Nama</span> (wajib) dan{" "}
+          <strong>Tambah siswa:</strong> Tempel daftar nama, sistem otomatis
+          membuat username (dari nama kelas + nomor urut) dan password acak per
+          siswa.{" "}
+          <strong>Import file:</strong> File Excel (.xlsx) harus punya kolom{" "}
+          <span className="font-mono">Nama</span> (wajib) dan{" "}
           <span className="font-mono">Email</span> (opsional). File Word
-          (.docx) dan PDF akan dibaca otomatis dari daftar bernomor (1.
-          Nama Siswa, 2. Nama Siswa, dst). Siswa yang belum punya akun
-          akan dibuatkan otomatis dengan password default{" "}
-          <span className="font-mono">siswa123</span>.
+          (.docx) dan PDF dibaca dari daftar bernomor.
         </div>
       )}
     </div>

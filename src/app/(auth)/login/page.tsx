@@ -28,7 +28,7 @@ export default function LoginPage() {
     setLoading(false);
 
     if (result?.error) {
-      setError("Email atau password salah");
+      setError("Username/email atau password salah");
       return;
     }
 
@@ -75,11 +75,14 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <Input
               id="email"
-              label="Email"
-              type="email"
+              label="Username atau email"
+              type="text"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="guru@sekolah.sch.id"
+              placeholder="xrpl1-01 atau guru@sekolah.sch.id"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
               required
             />
             <Input

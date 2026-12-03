@@ -52,6 +52,7 @@ model User {
   id           String   @id @default(cuid())
   name         String
   email        String   @unique
+  username     String?  @unique
   passwordHash String   @map("password_hash")
   role         Role
   createdAt    DateTime @default(now()) @map("created_at")
@@ -69,12 +70,14 @@ model User {
 }
 
 model Kelas {
-  id        String   @id @default(cuid())
-  name      String
-  joinCode  String   @unique @map("join_code")
-  guruId    String   @map("guru_id")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  id             String   @id @default(cuid())
+  name           String
+  joinCode       String   @unique @map("join_code")
+  slug           String?  @unique
+  lastStudentNum Int      @default(0) @map("last_student_num")
+  guruId         String   @map("guru_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   guru        User             @relation("ClassOwner", fields: [guruId], references: [id])
   members     KelasMember[]
