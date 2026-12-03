@@ -19,8 +19,23 @@ export function Sidebar({ items, role }: SidebarProps) {
   const pathname = usePathname();
 
   return (
-    <nav className="w-[210px] flex-none bg-paper border-r border-line py-[18px] px-3.5 flex flex-col gap-1">
-      <div className="font-mono font-semibold text-[15px] text-pcb tracking-tight mb-4 px-2.5">
+    <nav
+      className={cn(
+        "bg-paper flex",
+        "flex-row items-center gap-2 px-3 py-2 border-b border-line",
+        "min-[1120px]:flex-col min-[1120px]:items-stretch",
+        "min-[1120px]:w-[210px] min-[1120px]:flex-none",
+        "min-[1120px]:border-b-0 min-[1120px]:border-r",
+        "min-[1120px]:py-[18px] min-[1120px]:px-3.5 min-[1120px]:gap-1"
+      )}
+    >
+      <div
+        className={cn(
+          "font-mono font-semibold text-pcb tracking-tight leading-none",
+          "text-[13px]",
+          "min-[1120px]:text-[15px] min-[1120px]:mb-4 min-[1120px]:px-2.5"
+        )}
+      >
         bengkel<span className="text-text-dim font-normal">kode</span>
       </div>
 
@@ -31,11 +46,13 @@ export function Sidebar({ items, role }: SidebarProps) {
             key={item.href}
             href={item.href}
             className={cn(
-              "block w-full text-left text-[13px] no-underline",
-              "px-2.5 py-[7px] border-l-[2.5px] border-l-transparent",
-              "text-text-dim transition-all duration-100",
-              isActive &&
-                "text-text-primary font-medium border-l-pcb bg-paper-dim"
+              "text-[13px] no-underline text-text-dim transition-all duration-100 whitespace-nowrap",
+              "py-1 px-2.5 rounded",
+              isActive && "text-text-primary font-medium bg-paper-dim",
+              "min-[1120px]:block min-[1120px]:w-full min-[1120px]:text-left",
+              "min-[1120px]:px-2.5 min-[1120px]:py-[7px] min-[1120px]:rounded-none",
+              "min-[1120px]:border-l-[2.5px] min-[1120px]:border-l-transparent",
+              isActive && "min-[1120px]:border-l-pcb"
             )}
           >
             {item.label}
@@ -48,11 +65,14 @@ export function Sidebar({ items, role }: SidebarProps) {
         );
       })}
 
-      <div className="mt-auto pt-3 border-t border-line flex gap-1">
+      <div className="flex-1" />
+
+      <div className="flex gap-1 min-[1120px]:pt-3 min-[1120px]:border-t min-[1120px]:border-line">
         <Link
           href="/siswa/dashboard"
           className={cn(
-            "flex-1 text-center text-[11.5px] font-medium no-underline py-1.5 border border-line",
+            "text-center text-[11.5px] font-medium no-underline py-1.5 border border-line",
+            "px-3 min-[1120px]:flex-1 min-[1120px]:px-0",
             role === "siswa"
               ? "bg-ink text-white border-ink"
               : "bg-white text-text-primary"
@@ -63,7 +83,8 @@ export function Sidebar({ items, role }: SidebarProps) {
         <Link
           href="/guru/kelas"
           className={cn(
-            "flex-1 text-center text-[11.5px] font-medium no-underline py-1.5 border border-line",
+            "text-center text-[11.5px] font-medium no-underline py-1.5 border border-line",
+            "px-3 min-[1120px]:flex-1 min-[1120px]:px-0",
             role === "guru"
               ? "bg-ink text-white border-ink"
               : "bg-white text-text-primary"

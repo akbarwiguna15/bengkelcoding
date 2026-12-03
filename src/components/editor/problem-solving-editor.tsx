@@ -477,7 +477,7 @@ export function ProblemSolvingEditor({
       >
         {/* Instructions panel */}
         <div className={cn(
-          "bg-white p-5 overflow-y-auto max-h-[200px] border-b border-line",
+          "bg-white p-5 overflow-y-auto max-h-[140px] border-b border-line",
           isSilent
             ? "min-[1120px]:max-h-[120px] min-[1120px]:col-span-2 2xl:col-span-1 2xl:max-h-none 2xl:border-b-0 2xl:border-r"
             : "md:max-h-[120px]"
@@ -497,7 +497,7 @@ export function ProblemSolvingEditor({
 
         {/* Code editor */}
         <div className={cn(
-          "flex flex-col bg-ink min-w-0 overflow-y-auto h-[350px]",
+          "flex flex-col bg-ink min-w-0 overflow-y-auto h-[240px]",
           isSilent ? "min-[1120px]:h-auto" : "md:h-auto"
         )}>
           <div className="flex justify-between items-center px-3 py-2 bg-ink-soft border-b border-[#2a3b32]">
