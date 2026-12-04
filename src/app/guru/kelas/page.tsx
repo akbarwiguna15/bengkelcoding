@@ -13,7 +13,7 @@ interface KelasItem {
 
 interface MemberItem {
   id: string;
-  user: { id: string; name: string; email: string; username: string | null };
+  user: { id: string; name: string; email: string; username: string | null; nis: string | null };
   joinedAt: string;
 }
 
@@ -24,30 +24,47 @@ interface PreviewStudent {
 
 interface Credential {
   name: string;
+  nis: string | null;
   username: string | null;
   password: string;
 }
 
-function parseNames(raw: string): { names: string[]; blankLines: number } {
+interface ParsedEntry {
+  nis?: string;
+  name: string;
+}
+
+function parseEntries(raw: string): { entries: ParsedEntry[]; blankLines: number; withoutNis: number } {
   const lines = raw.split("\n");
   let blankLines = 0;
-  const names: string[] = [];
+  let withoutNis = 0;
+  const entries: ParsedEntry[] = [];
   for (const line of lines) {
-    const trimmed = line.replace(/^\d+[.)]\s*/, "").replace(/\s+/g, " ").trim();
-    if (!trimmed) {
+    const stripped = line.replace(/^\d+[.)]\s*/, "").trim();
+    if (!stripped) {
       blankLines++;
       continue;
     }
-    names.push(trimmed);
+    const sep = stripped.match(/^([^\t;,]+)[\t;,](.+)$/);
+    if (sep) {
+      const first = sep[1].trim();
+      const second = sep[2].trim();
+      if (first && second) {
+        entries.push({ nis: first, name: second.replace(/\s+/g, " ") });
+        continue;
+      }
+    }
+    entries.push({ name: stripped.replace(/\s+/g, " ") });
+    withoutNis++;
   }
-  return { names, blankLines };
+  return { entries, blankLines, withoutNis };
 }
 
 function downloadCSV(students: Credential[], kelasName: string) {
   const BOM = "﻿";
-  const header = "No,Nama,Username,Password\n";
+  const header = "No,NIS,Nama,Username,Password\n";
   const rows = students
-    .map((s, i) => `${i + 1},"${s.name}",${s.username ?? ""},${s.password}`)
+    .map((s, i) => `${i + 1},"${s.nis ?? ""}","${s.name}",${s.username ?? ""},${s.password}`)
     .join("\n");
   const blob = new Blob([BOM + header + rows], {
     type: "text/csv;charset=utf-8;",
@@ -67,6 +84,7 @@ function openPrintCredentials(students: Credential[], kelasName: string) {
     .map(
       (s, i) =>
         `<tr><td style="padding:4px 12px;border:1px solid #ddd;text-align:center">${i + 1}</td>` +
+        `<td style="padding:4px 12px;border:1px solid #ddd">${s.nis ?? ""}</td>` +
         `<td style="padding:4px 12px;border:1px solid #ddd">${s.name}</td>` +
         `<td style="padding:4px 12px;border:1px solid #ddd;font-family:monospace">${s.username ?? ""}</td>` +
         `<td style="padding:4px 12px;border:1px solid #ddd;font-family:monospace;letter-spacing:1px">${s.password}</td></tr>`
@@ -80,7 +98,7 @@ function openPrintCredentials(students: Credential[], kelasName: string) {
     `th{background:#f5f5f5;padding:6px 12px;border:1px solid #ddd;text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:0.5px}</style>` +
     `</head><body><h2>Kredensial Siswa &mdash; ${kelasName}</h2>` +
     `<p class="sub">Password hanya ditampilkan sekali. Simpan halaman ini.</p>` +
-    `<table><thead><tr><th>No</th><th>Nama</th><th>Username</th><th>Password</th></tr></thead>` +
+    `<table><thead><tr><th>No</th><th>NIS</th><th>Nama</th><th>Username</th><th>Password</th></tr></thead>` +
     `<tbody>${rows}</tbody></table></body></html>`;
 
   const w = window.open("", "_blank");
@@ -119,8 +137,9 @@ export default function KelolaKelasPage() {
   const [bulkTarget, setBulkTarget] = useState<string | null>(null);
   const [bulkNames, setBulkNames] = useState("");
   const [bulkParsed, setBulkParsed] = useState<{
-    names: string[];
+    entries: ParsedEntry[];
     blankLines: number;
+    withoutNis: number;
   } | null>(null);
   const [bulkCreating, setBulkCreating] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
@@ -135,6 +154,9 @@ export default function KelolaKelasPage() {
   const [resetResult, setResetResult] = useState<Credential | null>(null);
 
   const [bulkResetting, setBulkResetting] = useState<string | null>(null);
+
+  const [editingNis, setEditingNis] = useState<{ userId: string; value: string } | null>(null);
+  const [savingNis, setSavingNis] = useState<string | null>(null);
 
   const fetchClasses = useCallback(async () => {
     try {
@@ -277,9 +299,27 @@ export default function KelolaKelasPage() {
   }
 
   function handleParseBulk() {
-    const parsed = parseNames(bulkNames);
-    if (parsed.names.length === 0) {
+    const parsed = parseEntries(bulkNames);
+    if (parsed.entries.length === 0) {
       setBulkError("Tidak ada nama yang terbaca. Tempel satu nama per baris.");
+      return;
+    }
+    const nisSeen = new Map<string, number>();
+    const dupes: { nis: string; lines: number[] }[] = [];
+    parsed.entries.forEach((e, i) => {
+      if (!e.nis) return;
+      const prev = nisSeen.get(e.nis);
+      if (prev !== undefined) {
+        const existing = dupes.find((d) => d.nis === e.nis);
+        if (existing) existing.lines.push(i + 1);
+        else dupes.push({ nis: e.nis, lines: [prev, i + 1] });
+      } else {
+        nisSeen.set(e.nis, i + 1);
+      }
+    });
+    if (dupes.length > 0) {
+      const detail = dupes.map((d) => `NIS "${d.nis}" di baris ${d.lines.join(", ")}`).join("; ");
+      setBulkError(`NIS duplikat: ${detail}`);
       return;
     }
     setBulkError(null);
@@ -295,7 +335,7 @@ export default function KelolaKelasPage() {
       const res = await fetch(`/api/kelas/${bulkTarget}/bulk-create`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ names: bulkParsed.names }),
+        body: JSON.stringify({ entries: bulkParsed.entries }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -371,6 +411,32 @@ export default function KelolaKelasPage() {
       alert("Gagal mereset password");
     } finally {
       setBulkResetting(null);
+    }
+  }
+
+  async function handleSaveNis(kelasId: string, userId: string, nis: string) {
+    setSavingNis(userId);
+    try {
+      const res = await fetch(`/api/kelas/${kelasId}/members/${userId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nis: nis || null }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        alert(data.error || "Gagal menyimpan NIS");
+        return;
+      }
+      setMembers((prev) =>
+        prev.map((m) =>
+          m.user.id === userId ? { ...m, user: { ...m.user, nis: nis || null } } : m
+        )
+      );
+      setEditingNis(null);
+    } catch {
+      alert("Gagal menyimpan NIS");
+    } finally {
+      setSavingNis(null);
     }
   }
 
@@ -536,7 +602,8 @@ export default function KelolaKelasPage() {
             </h2>
             <p className="text-[13px] text-text-dim mb-4">
               {classes.find((k) => k.id === bulkTarget)?.name} &mdash; Tempel
-              daftar nama, satu nama per baris.
+              daftar siswa. Format: NIS (tab/koma/titik koma) Nama, satu per
+              baris. NIS boleh kosong.
             </p>
 
             {bulkError && (
@@ -550,7 +617,7 @@ export default function KelolaKelasPage() {
                 <textarea
                   value={bulkNames}
                   onChange={(e) => setBulkNames(e.target.value)}
-                  placeholder={"Ahmad Fauzan\nBunga Amelia\nCitra Dewi\n..."}
+                  placeholder={"12345\tAhmad Fauzan\n12346\tBunga Amelia\nCitra Dewi\n..."}
                   className="w-full border border-line bg-white px-3 py-2.5 text-[13.5px] font-sans text-text-primary min-h-[180px] resize-y mb-3"
                   autoFocus
                 />
@@ -569,7 +636,12 @@ export default function KelolaKelasPage() {
             ) : (
               <>
                 <div className="bg-paper-dim border border-line px-4 py-3 mb-3 text-[13px]">
-                  <strong>{bulkParsed.names.length}</strong> nama terbaca
+                  <strong>{bulkParsed.entries.length}</strong> siswa terbaca
+                  {bulkParsed.withoutNis > 0 && (
+                    <span className="text-text-dim">
+                      {" "}({bulkParsed.withoutNis} tanpa NIS)
+                    </span>
+                  )}
                   {bulkParsed.blankLines > 0 && (
                     <span className="text-text-dim">
                       , {bulkParsed.blankLines} baris kosong diabaikan
@@ -584,17 +656,23 @@ export default function KelolaKelasPage() {
                           No
                         </th>
                         <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
+                          NIS
+                        </th>
+                        <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
                           Nama
                         </th>
                       </tr>
                     </thead>
                     <tbody>
-                      {bulkParsed.names.map((name, i) => (
+                      {bulkParsed.entries.map((entry, i) => (
                         <tr key={i} className="border-t border-line">
                           <td className="px-3 py-1.5 text-text-dim">
                             {i + 1}
                           </td>
-                          <td className="px-3 py-1.5">{name}</td>
+                          <td className="px-3 py-1.5 font-mono text-[12px] text-text-dim">
+                            {entry.nis ?? "—"}
+                          </td>
+                          <td className="px-3 py-1.5">{entry.name}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -607,7 +685,7 @@ export default function KelolaKelasPage() {
                   >
                     {bulkCreating
                       ? "Membuat akun..."
-                      : `Buat ${bulkParsed.names.length} akun`}
+                      : `Buat ${bulkParsed.entries.length} akun`}
                   </Button>
                   <Button
                     variant="ghost"
@@ -649,6 +727,9 @@ export default function KelolaKelasPage() {
                       No
                     </th>
                     <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
+                      NIS
+                    </th>
+                    <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
                       Nama
                     </th>
                     <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
@@ -663,6 +744,9 @@ export default function KelolaKelasPage() {
                   {credentials.map((s, i) => (
                     <tr key={i} className="border-t border-line">
                       <td className="px-3 py-1.5 text-text-dim">{i + 1}</td>
+                      <td className="px-3 py-1.5 font-mono text-[12px] text-text-dim">
+                        {s.nis ?? "—"}
+                      </td>
                       <td className="px-3 py-1.5">{s.name}</td>
                       <td className="px-3 py-1.5 font-mono text-[12px]">
                         {s.username}
@@ -716,6 +800,12 @@ export default function KelolaKelasPage() {
                 <span className="text-text-dim">Nama:</span>{" "}
                 {resetResult.name}
               </div>
+              {resetResult.nis && (
+                <div>
+                  <span className="text-text-dim">NIS:</span>{" "}
+                  <span className="font-mono">{resetResult.nis}</span>
+                </div>
+              )}
               <div>
                 <span className="text-text-dim">Username:</span>{" "}
                 <span className="font-mono">
@@ -818,6 +908,9 @@ export default function KelolaKelasPage() {
                               No
                             </th>
                             <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
+                              NIS
+                            </th>
+                            <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
                               Nama
                             </th>
                             <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
@@ -832,6 +925,35 @@ export default function KelolaKelasPage() {
                             <tr key={m.id} className="border-t border-line">
                               <td className="px-3 py-1.5 text-text-dim">
                                 {i + 1}
+                              </td>
+                              <td className="px-3 py-1.5 font-mono text-[12px]">
+                                {editingNis?.userId === m.user.id ? (
+                                  <input
+                                    type="text"
+                                    value={editingNis.value}
+                                    onChange={(e) =>
+                                      setEditingNis({ userId: m.user.id, value: e.target.value })
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter") handleSaveNis(k.id, m.user.id, editingNis.value);
+                                      if (e.key === "Escape") setEditingNis(null);
+                                    }}
+                                    onBlur={() => handleSaveNis(k.id, m.user.id, editingNis.value)}
+                                    className="border border-line px-1.5 py-0.5 text-[12px] font-mono w-24 bg-white"
+                                    disabled={savingNis === m.user.id}
+                                    autoFocus
+                                  />
+                                ) : (
+                                  <button
+                                    className="text-text-dim hover:text-text-primary hover:underline cursor-pointer"
+                                    onClick={() =>
+                                      setEditingNis({ userId: m.user.id, value: m.user.nis ?? "" })
+                                    }
+                                    title="Klik untuk edit NIS"
+                                  >
+                                    {m.user.nis || "—"}
+                                  </button>
+                                )}
                               </td>
                               <td className="px-3 py-1.5">{m.user.name}</td>
                               <td className="px-3 py-1.5 font-mono text-[12px] text-text-dim">
@@ -866,9 +988,9 @@ export default function KelolaKelasPage() {
       {/* Help text */}
       {loaded && classes.length > 0 && (
         <div className="mt-6 text-[12.5px] text-text-dim leading-relaxed max-w-[560px]">
-          <strong>Tambah siswa:</strong> Tempel daftar nama, sistem otomatis
-          membuat username (dari nama kelas + nomor urut) dan password acak per
-          siswa.{" "}
+          <strong>Tambah siswa:</strong> Tempel NIS (tab/koma) Nama, satu per
+          baris. NIS opsional. Sistem otomatis membuat username (dari nama
+          kelas + nomor urut) dan password acak per siswa.{" "}
           <strong>Import file:</strong> File Excel (.xlsx) harus punya kolom{" "}
           <span className="font-mono">Nama</span> (wajib) dan{" "}
           <span className="font-mono">Email</span> (opsional). File Word

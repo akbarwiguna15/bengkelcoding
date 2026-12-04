@@ -28,7 +28,7 @@ export async function POST(
 
     const members = await prisma.kelasMember.findMany({
       where: { kelasId },
-      include: { user: { select: { id: true, name: true, username: true, role: true } } },
+      include: { user: { select: { id: true, name: true, username: true, nis: true, role: true } } },
       orderBy: { joinedAt: "asc" },
     });
 
@@ -54,6 +54,7 @@ export async function POST(
 
     const result = students.map((m, i) => ({
       name: m.user.name,
+      nis: m.user.nis,
       username: m.user.username,
       password: passwords[i],
     }));

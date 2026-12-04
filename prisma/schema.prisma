@@ -53,6 +53,7 @@ model User {
   name         String
   email        String   @unique
   username     String?  @unique
+  nis          String?
   passwordHash String   @map("password_hash")
   role         Role
   createdAt    DateTime @default(now()) @map("created_at")

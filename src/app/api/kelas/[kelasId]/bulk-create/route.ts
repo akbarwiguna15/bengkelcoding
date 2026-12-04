@@ -37,6 +37,12 @@ async function ensureSlug(kelasId: string, kelasName: string): Promise<string> {
   return candidate;
 }
 
+function cleanNis(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ kelasId: string }> }
@@ -55,35 +61,86 @@ export async function POST(
     const body = await req.json();
     const data = bulkCreateSchema.parse(body);
 
+    const entries = data.entries.map((e) => ({
+      name: e.name,
+      nis: cleanNis(e.nis),
+    }));
+
+    // Check duplicate NIS within input
+    const nisValues = entries.map((e, i) => ({ nis: e.nis, line: i + 1 })).filter((e) => e.nis);
+    const nisSeen = new Map<string, number>();
+    const duplicates: { nis: string; lines: number[] }[] = [];
+    for (const { nis, line } of nisValues) {
+      const prev = nisSeen.get(nis!);
+      if (prev !== undefined) {
+        const existing = duplicates.find((d) => d.nis === nis);
+        if (existing) {
+          existing.lines.push(line);
+        } else {
+          duplicates.push({ nis: nis!, lines: [prev, line] });
+        }
+      } else {
+        nisSeen.set(nis!, line);
+      }
+    }
+    if (duplicates.length > 0) {
+      const detail = duplicates.map((d) => `NIS "${d.nis}" di baris ${d.lines.join(", ")}`).join("; ");
+      return NextResponse.json(
+        { error: `NIS duplikat dalam input: ${detail}` },
+        { status: 400 }
+      );
+    }
+
     const slug = await ensureSlug(kelasId, kelas.name);
 
-    const credentials: { name: string; username: string; password: string }[] = [];
+    const passwords: string[] = [];
     const hashes: string[] = [];
-    for (const name of data.names) {
+    for (let i = 0; i < entries.length; i++) {
       const pw = generatePassword();
-      credentials.push({ name, username: "", password: pw });
+      passwords.push(pw);
       hashes.push(await bcrypt.hash(pw, 12));
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      // NIS uniqueness check INSIDE the transaction
+      const inputNisList = entries.map((e) => e.nis).filter((n): n is string => n !== null);
+      if (inputNisList.length > 0) {
+        const memberUserIds = await tx.kelasMember.findMany({
+          where: { kelasId },
+          select: { userId: true },
+        });
+        const userIds = memberUserIds.map((m) => m.userId);
+        if (userIds.length > 0) {
+          const existing = await tx.user.findMany({
+            where: { id: { in: userIds }, nis: { in: inputNisList } },
+            select: { nis: true },
+          });
+          if (existing.length > 0) {
+            const taken = existing.map((u) => u.nis).join(", ");
+            throw new Error(`NIS_CONFLICT:NIS sudah dipakai di kelas ini: ${taken}`);
+          }
+        }
+      }
+
       const current = await tx.kelas.findUnique({
         where: { id: kelasId },
         select: { lastStudentNum: true },
       });
       let num = current?.lastStudentNum ?? 0;
 
-      const created: { name: string; username: string; password: string }[] = [];
+      const created: { name: string; nis: string | null; username: string; password: string }[] = [];
 
-      for (let i = 0; i < data.names.length; i++) {
+      for (let i = 0; i < entries.length; i++) {
         num++;
         const username = `${slug}-${num.toString().padStart(2, "0")}`;
         const email = `${username}@siswa.bengkelkode.id`;
 
         const user = await tx.user.create({
           data: {
-            name: data.names[i],
+            name: entries[i].name,
             email,
             username,
+            nis: entries[i].nis,
             passwordHash: hashes[i],
             role: "SISWA",
           },
@@ -94,9 +151,10 @@ export async function POST(
         });
 
         created.push({
-          name: data.names[i],
+          name: entries[i].name,
+          nis: entries[i].nis,
           username,
-          password: credentials[i].password,
+          password: passwords[i],
         });
       }
 
@@ -111,6 +169,12 @@ export async function POST(
     return NextResponse.json({ students: result }, { status: 201 });
   } catch (error) {
     console.error("Bulk create error:", error);
+    if (error instanceof Error && error.message.startsWith("NIS_CONFLICT:")) {
+      return NextResponse.json(
+        { error: error.message.replace("NIS_CONFLICT:", "") },
+        { status: 409 }
+      );
+    }
     if (error instanceof Error && error.message.includes("Forbidden")) {
       return NextResponse.json({ error: error.message }, { status: 403 });
     }

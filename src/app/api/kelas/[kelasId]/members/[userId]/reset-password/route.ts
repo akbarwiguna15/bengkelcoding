@@ -28,7 +28,7 @@ export async function POST(
 
     const member = await prisma.kelasMember.findUnique({
       where: { kelasId_userId: { kelasId, userId } },
-      include: { user: { select: { id: true, name: true, username: true } } },
+      include: { user: { select: { id: true, name: true, username: true, nis: true } } },
     });
     if (!member) {
       return NextResponse.json({ error: "Siswa tidak ditemukan di kelas ini" }, { status: 404 });
@@ -44,6 +44,7 @@ export async function POST(
 
     return NextResponse.json({
       name: member.user.name,
+      nis: member.user.nis,
       username: member.user.username,
       password,
     });

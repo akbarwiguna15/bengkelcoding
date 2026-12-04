@@ -13,7 +13,9 @@ export const loginSchema = z.object({
 });
 
 export const bulkCreateSchema = z.object({
-  names: z.array(z.string().min(1)).min(1, "Minimal satu nama siswa"),
+  entries: z
+    .array(z.object({ nis: z.string().optional(), name: z.string().min(1) }))
+    .min(1, "Minimal satu nama siswa"),
 });
 
 export const createKelasSchema = z.object({
