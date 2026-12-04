@@ -7,6 +7,7 @@ export async function GET(
   { params }: { params: Promise<{ kelasId: string }> }
 ) {
   try {
+    const t0 = Date.now();
     const session = await requireGuru();
     const { kelasId } = await params;
 
@@ -18,51 +19,56 @@ export async function GET(
       return NextResponse.json({ error: "Kelas tidak ditemukan" }, { status: 404 });
     }
 
-    const memberRows = await prisma.kelasMember.findMany({
-      where: { kelasId },
-      select: { userId: true },
-    });
+    // Phase 1: three independent queries in parallel
+    const [memberRows, assignmentRows, eventCount] = await Promise.all([
+      prisma.kelasMember.findMany({
+        where: { kelasId },
+        select: { userId: true },
+      }),
+      prisma.soalAssignment.findMany({
+        where: { kelasId },
+        select: { soalId: true },
+      }),
+      prisma.studentEvent.count({ where: { classId: kelasId } }),
+    ]);
+
     const memberUserIds = memberRows.map((m) => m.userId);
+    const assignedSoalIds = assignmentRows.map((a) => a.soalId);
 
-    const assignmentCount = await prisma.soalAssignment.count({
-      where: { kelasId },
-    });
+    // Phase 2: orphan check (single groupBy) + submission count in parallel
+    const [membershipCounts, submissionCount] = await Promise.all([
+      memberUserIds.length > 0
+        ? prisma.kelasMember.groupBy({
+            by: ["userId"],
+            where: { userId: { in: memberUserIds } },
+            _count: { userId: true },
+          })
+        : Promise.resolve([]),
+      memberUserIds.length > 0 && assignedSoalIds.length > 0
+        ? prisma.submission.count({
+            where: {
+              studentId: { in: memberUserIds },
+              soalId: { in: assignedSoalIds },
+            },
+          })
+        : Promise.resolve(0),
+    ]);
 
-    const eventCount = await prisma.studentEvent.count({
-      where: { classId: kelasId },
-    });
+    const orphanCount = membershipCounts.filter(
+      (m) => m._count.userId === 1
+    ).length;
 
-    let submissionCount = 0;
-    if (memberUserIds.length > 0) {
-      const assignedSoalIds = (
-        await prisma.soalAssignment.findMany({
-          where: { kelasId },
-          select: { soalId: true },
-        })
-      ).map((a) => a.soalId);
-
-      if (assignedSoalIds.length > 0) {
-        submissionCount = await prisma.submission.count({
-          where: {
-            studentId: { in: memberUserIds },
-            soalId: { in: assignedSoalIds },
-          },
-        });
-      }
-    }
-
-    let orphanCount = 0;
-    for (const uid of memberUserIds) {
-      const otherCount = await prisma.kelasMember.count({
-        where: { userId: uid, NOT: { kelasId } },
-      });
-      if (otherCount === 0) orphanCount++;
-    }
+    const elapsed = Date.now() - t0;
+    console.log(
+      `[delete-summary] "${kelas.name}" members=${memberUserIds.length} ` +
+      `assignments=${assignmentRows.length} submissions=${submissionCount} ` +
+      `events=${eventCount} orphans=${orphanCount} ${elapsed}ms`
+    );
 
     return NextResponse.json({
       kelasName: kelas.name,
       memberCount: memberUserIds.length,
-      assignmentCount,
+      assignmentCount: assignmentRows.length,
       submissionCount,
       eventCount,
       orphanCount,

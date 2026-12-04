@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireGuru } from "@/lib/session";
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 export async function DELETE(
   req: Request,
@@ -31,6 +31,7 @@ export async function DELETE(
     const t0 = Date.now();
 
     const result = await prisma.$transaction(async (tx) => {
+      // Gather data — sequential on single tx connection
       const memberRows = await tx.kelasMember.findMany({
         where: { kelasId },
         select: { userId: true },
@@ -41,28 +42,31 @@ export async function DELETE(
         where: { kelasId },
         select: { soalId: true },
       });
-      const assignedSoalIds = assignmentRows.map((a) => a.soalId);
 
-      // Find orphan users (no other class membership)
-      const orphanUserIds: string[] = [];
-      for (const uid of memberUserIds) {
-        const otherCount = await tx.kelasMember.count({
-          where: { userId: uid, NOT: { kelasId } },
+      // Single groupBy instead of N+1 loop
+      let orphanUserIds: string[] = [];
+      if (memberUserIds.length > 0) {
+        const membershipCounts = await tx.kelasMember.groupBy({
+          by: ["userId"],
+          where: { userId: { in: memberUserIds } },
+          _count: { userId: true },
         });
-        if (otherCount === 0) orphanUserIds.push(uid);
+        orphanUserIds = membershipCounts
+          .filter((m) => m._count.userId === 1)
+          .map((m) => m.userId);
       }
+      const tGather = Date.now();
 
-      // 1. Delete research events for this class
+      // Delete research data
       const deletedEvents = await tx.studentEvent.deleteMany({
         where: { classId: kelasId },
       });
-
-      // 2. Delete student activities for this class
       const deletedActivities = await tx.studentActivity.deleteMany({
         where: { kelasId },
       });
+      const tResearch = Date.now();
 
-      // 3. For orphan users: clean up all their data
+      // Clean up orphan user data
       let deletedSubmissions = 0;
       if (orphanUserIds.length > 0) {
         const orphanSubmissions = await tx.submission.findMany({
@@ -95,41 +99,41 @@ export async function DELETE(
             ],
           },
         });
-
         await tx.syncLog.deleteMany({
           where: { userId: { in: orphanUserIds } },
         });
       }
+      const tOrphan = Date.now();
 
-      // 4. Delete class structure
+      // Delete class structure
       await tx.soalAssignment.deleteMany({ where: { kelasId } });
       await tx.kelasMember.deleteMany({ where: { kelasId } });
       await tx.kelas.delete({ where: { id: kelasId } });
 
-      // 5. Delete orphan user accounts
+      // Delete orphan accounts
       if (orphanUserIds.length > 0) {
         await tx.user.deleteMany({
           where: { id: { in: orphanUserIds } },
         });
       }
+      const tDone = Date.now();
+
+      console.log(
+        `[delete-kelas] "${kelas.name}" ` +
+        `gather=${tGather - t0}ms research=${tResearch - tGather}ms ` +
+        `orphan=${tOrphan - tResearch}ms structure=${tDone - tOrphan}ms ` +
+        `total=${tDone - t0}ms`
+      );
 
       return {
         members: memberUserIds.length,
-        assignments: assignedSoalIds.length,
+        assignments: assignmentRows.length,
         events: deletedEvents.count,
         activities: deletedActivities.count,
         submissions: deletedSubmissions,
         accountsDeleted: orphanUserIds.length,
       };
-    }, { maxWait: 10000, timeout: 30000 });
-
-    const elapsed = Date.now() - t0;
-    console.log(
-      `[delete-kelas] "${kelas.name}" ` +
-      `members=${result.members} assignments=${result.assignments} ` +
-      `events=${result.events} submissions=${result.submissions} ` +
-      `accountsDeleted=${result.accountsDeleted} ${elapsed}ms`
-    );
+    }, { maxWait: 10000, timeout: 60000 });
 
     return NextResponse.json(result);
   } catch (error) {

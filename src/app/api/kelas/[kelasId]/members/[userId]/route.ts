@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireGuru } from "@/lib/session";
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 function cleanNis(raw: string | undefined | null): string | null {
   if (!raw) return null;
@@ -18,16 +18,18 @@ export async function DELETE(
     const session = await requireGuru();
     const { kelasId, userId } = await params;
 
-    const kelas = await prisma.kelas.findFirst({
-      where: { id: kelasId, guruId: session.user.id },
-    });
+    // Auth checks in parallel
+    const [kelas, member] = await Promise.all([
+      prisma.kelas.findFirst({
+        where: { id: kelasId, guruId: session.user.id },
+      }),
+      prisma.kelasMember.findUnique({
+        where: { kelasId_userId: { kelasId, userId } },
+      }),
+    ]);
     if (!kelas) {
       return NextResponse.json({ error: "Kelas tidak ditemukan" }, { status: 404 });
     }
-
-    const member = await prisma.kelasMember.findUnique({
-      where: { kelasId_userId: { kelasId, userId } },
-    });
     if (!member) {
       return NextResponse.json({ error: "Siswa tidak ditemukan di kelas ini" }, { status: 404 });
     }
@@ -35,7 +37,7 @@ export async function DELETE(
     const t0 = Date.now();
 
     const result = await prisma.$transaction(async (tx) => {
-      // Always delete events and activities for this student in this class
+      // Delete events + activities + check orphan status in one pass
       const deletedEvents = await tx.studentEvent.deleteMany({
         where: { studentId: userId, classId: kelasId },
       });
@@ -43,13 +45,11 @@ export async function DELETE(
         where: { userId, kelasId },
       });
 
-      // Check if student is in other classes
       const otherCount = await tx.kelasMember.count({
         where: { userId, NOT: { kelasId } },
       });
       const isOrphan = otherCount === 0;
 
-      // Remove membership
       await tx.kelasMember.delete({
         where: { kelasId_userId: { kelasId, userId } },
       });
@@ -58,7 +58,6 @@ export async function DELETE(
       let accountDeleted = false;
 
       if (isOrphan) {
-        // Delete all submissions and their children
         const submissions = await tx.submission.findMany({
           where: { studentId: userId },
           select: { id: true },
@@ -82,16 +81,11 @@ export async function DELETE(
         }
 
         await tx.hint.deleteMany({
-          where: {
-            OR: [{ senderId: userId }, { receiverId: userId }],
-          },
+          where: { OR: [{ senderId: userId }, { receiverId: userId }] },
         });
         await tx.syncLog.deleteMany({ where: { userId } });
-
-        // Delete remaining events/activities in other contexts
         await tx.studentEvent.deleteMany({ where: { studentId: userId } });
         await tx.studentActivity.deleteMany({ where: { userId } });
-
         await tx.user.delete({ where: { id: userId } });
         accountDeleted = true;
       }
@@ -102,7 +96,7 @@ export async function DELETE(
         submissions: deletedSubmissions,
         accountDeleted,
       };
-    }, { maxWait: 10000, timeout: 30000 });
+    }, { maxWait: 10000, timeout: 60000 });
 
     const elapsed = Date.now() - t0;
     console.log(
