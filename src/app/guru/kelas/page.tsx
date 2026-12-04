@@ -159,6 +159,36 @@ export default function KelolaKelasPage() {
   const [editingNis, setEditingNis] = useState<{ userId: string; value: string } | null>(null);
   const [savingNis, setSavingNis] = useState<string | null>(null);
 
+  // Delete class state
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deleteSummary, setDeleteSummary] = useState<{
+    kelasName: string;
+    memberCount: number;
+    assignmentCount: number;
+    submissionCount: number;
+    eventCount: number;
+    orphanCount: number;
+  } | null>(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [loadingDeleteSummary, setLoadingDeleteSummary] = useState(false);
+
+  // Remove student state
+  const [removeTarget, setRemoveTarget] = useState<{ kelasId: string; userId: string } | null>(null);
+  const [removeSummary, setRemoveSummary] = useState<{
+    studentName: string;
+    studentNis: string | null;
+    studentUsername: string | null;
+    submissionCount: number;
+    eventCount: number;
+    isOrphan: boolean;
+    otherClassCount: number;
+  } | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [loadingRemoveSummary, setLoadingRemoveSummary] = useState(false);
+
   const fetchClasses = useCallback(async () => {
     try {
       const res = await fetch("/api/kelas");
@@ -439,6 +469,118 @@ export default function KelolaKelasPage() {
     } finally {
       setSavingNis(null);
     }
+  }
+
+  /* ── Delete class ── */
+
+  async function startDeleteClass(kelasId: string) {
+    setDeleteTarget(kelasId);
+    setDeleteSummary(null);
+    setDeleteConfirmText("");
+    setDeleteError(null);
+    setLoadingDeleteSummary(true);
+    try {
+      const res = await fetch(`/api/kelas/${kelasId}/delete-summary`);
+      if (!res.ok) {
+        const data = await res.json();
+        setDeleteError(data.error || "Gagal memuat ringkasan");
+        return;
+      }
+      setDeleteSummary(await res.json());
+    } catch {
+      setDeleteError("Gagal memuat ringkasan");
+    } finally {
+      setLoadingDeleteSummary(false);
+    }
+  }
+
+  async function handleConfirmDeleteClass() {
+    if (!deleteTarget || !deleteSummary) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/kelas/${deleteTarget}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: deleteConfirmText }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setDeleteError(data.error);
+        return;
+      }
+      setDeleteTarget(null);
+      setDeleteSummary(null);
+      if (activeKelas === deleteTarget) {
+        setActiveKelas(null);
+        setMembers([]);
+      }
+      await fetchClasses();
+    } catch {
+      setDeleteError("Gagal menghapus kelas");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  function cancelDeleteClass() {
+    setDeleteTarget(null);
+    setDeleteSummary(null);
+    setDeleteConfirmText("");
+    setDeleteError(null);
+  }
+
+  /* ── Remove student ── */
+
+  async function startRemoveStudent(kelasId: string, userId: string) {
+    setRemoveTarget({ kelasId, userId });
+    setRemoveSummary(null);
+    setRemoveError(null);
+    setLoadingRemoveSummary(true);
+    try {
+      const res = await fetch(`/api/kelas/${kelasId}/members/${userId}/delete-summary`);
+      if (!res.ok) {
+        const data = await res.json();
+        setRemoveError(data.error || "Gagal memuat ringkasan");
+        return;
+      }
+      setRemoveSummary(await res.json());
+    } catch {
+      setRemoveError("Gagal memuat ringkasan");
+    } finally {
+      setLoadingRemoveSummary(false);
+    }
+  }
+
+  async function handleConfirmRemoveStudent() {
+    if (!removeTarget) return;
+    setRemoving(true);
+    setRemoveError(null);
+    try {
+      const res = await fetch(
+        `/api/kelas/${removeTarget.kelasId}/members/${removeTarget.userId}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setRemoveError(data.error);
+        return;
+      }
+      setRemoveTarget(null);
+      setRemoveSummary(null);
+      setMembers((prev) => prev.filter((m) => m.user.id !== removeTarget.userId));
+      await fetchClasses();
+    } catch {
+      setRemoveError("Gagal menghapus siswa");
+    } finally {
+      setRemoving(false);
+    }
+  }
+
+  function cancelRemoveStudent() {
+    setRemoveTarget(null);
+    setRemoveSummary(null);
+    setRemoveError(null);
   }
 
   function closeCredentials() {
@@ -836,6 +978,168 @@ export default function KelolaKelasPage() {
         </div>
       )}
 
+      {/* Delete class modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4">
+          <Card className="p-6 max-w-[520px] w-full max-h-[80vh] overflow-y-auto">
+            <h2 className="text-[16px] font-semibold mb-1 text-rust">
+              Hapus kelas
+            </h2>
+
+            {loadingDeleteSummary && (
+              <div className="text-[13px] text-text-dim py-4">Memuat ringkasan...</div>
+            )}
+
+            {deleteError && (
+              <div className="bg-rust-soft border-l-[3px] border-rust px-4 py-3 mt-3 text-[13px]">
+                {deleteError}
+              </div>
+            )}
+
+            {deleteSummary && (
+              <>
+                <p className="text-[13px] text-text-dim mt-2 mb-3">
+                  Kelas <strong>{deleteSummary.kelasName}</strong> dan semua data
+                  terkait akan dihapus permanen.
+                </p>
+
+                <div className="border border-line bg-paper-dim px-4 py-3 mb-3 text-[13px] space-y-1">
+                  <div><strong>{deleteSummary.memberCount}</strong> siswa terdaftar</div>
+                  <div><strong>{deleteSummary.assignmentCount}</strong> soal ditugaskan</div>
+                  <div><strong>{deleteSummary.submissionCount}</strong> submission</div>
+                  <div><strong>{deleteSummary.eventCount}</strong> event penelitian</div>
+                  {deleteSummary.orphanCount > 0 && (
+                    <div className="pt-1 border-t border-line mt-1">
+                      <strong>{deleteSummary.orphanCount}</strong> akun siswa akan dihapus permanen
+                      <span className="text-text-dim"> (tidak terdaftar di kelas lain)</span>
+                    </div>
+                  )}
+                </div>
+
+                {(deleteSummary.submissionCount > 0 || deleteSummary.eventCount > 0) && (
+                  <div className="bg-amber/10 border-l-[3px] border-amber px-4 py-3 mb-3 text-[12.5px]">
+                    <strong>Peringatan data penelitian.</strong> Kelas ini memiliki{" "}
+                    {deleteSummary.submissionCount > 0 && (
+                      <>{deleteSummary.submissionCount} submission</>
+                    )}
+                    {deleteSummary.submissionCount > 0 && deleteSummary.eventCount > 0 && " dan "}
+                    {deleteSummary.eventCount > 0 && (
+                      <>{deleteSummary.eventCount} event penelitian</>
+                    )}
+                    . Data ini tidak bisa dipulihkan setelah dihapus.
+                  </div>
+                )}
+
+                <label className="block text-[13px] font-semibold mb-1.5">
+                  Ketik <span className="font-mono text-rust">{deleteSummary.kelasName}</span> untuk
+                  konfirmasi
+                </label>
+                <input
+                  type="text"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder={deleteSummary.kelasName}
+                  className="w-full border border-line bg-white px-3 py-2.5 text-[13.5px] font-sans mb-3 text-text-primary"
+                  autoFocus
+                />
+              </>
+            )}
+
+            <div className="flex gap-2 mt-2">
+              {deleteSummary && (
+                <Button
+                  onClick={handleConfirmDeleteClass}
+                  disabled={deleting || deleteConfirmText !== deleteSummary.kelasName}
+                  className="!bg-rust !text-white hover:!bg-rust/90 disabled:!opacity-50"
+                >
+                  {deleting ? "Menghapus..." : "Hapus kelas permanen"}
+                </Button>
+              )}
+              <Button variant="ghost" onClick={cancelDeleteClass} disabled={deleting}>
+                Batal
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {/* Remove student modal */}
+      {removeTarget && (
+        <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4">
+          <Card className="p-6 max-w-[480px] w-full">
+            <h2 className="text-[16px] font-semibold mb-1 text-rust">
+              Hapus siswa dari kelas
+            </h2>
+
+            {loadingRemoveSummary && (
+              <div className="text-[13px] text-text-dim py-4">Memuat ringkasan...</div>
+            )}
+
+            {removeError && (
+              <div className="bg-rust-soft border-l-[3px] border-rust px-4 py-3 mt-3 text-[13px]">
+                {removeError}
+              </div>
+            )}
+
+            {removeSummary && (
+              <>
+                <p className="text-[13px] text-text-dim mt-2 mb-3">
+                  <strong>{removeSummary.studentName}</strong>
+                  {removeSummary.studentNis && (
+                    <span className="text-text-dim"> (NIS: {removeSummary.studentNis})</span>
+                  )}
+                  {" "}akan dihapus dari kelas ini.
+                </p>
+
+                <div className="border border-line bg-paper-dim px-4 py-3 mb-3 text-[13px] space-y-1">
+                  <div><strong>{removeSummary.eventCount}</strong> event penelitian di kelas ini</div>
+                  <div><strong>{removeSummary.submissionCount}</strong> submission total siswa ini</div>
+                  {removeSummary.isOrphan ? (
+                    <div className="pt-1 border-t border-line mt-1 text-rust font-semibold">
+                      Akun siswa akan dihapus permanen (tidak terdaftar di kelas lain)
+                    </div>
+                  ) : (
+                    <div className="pt-1 border-t border-line mt-1 text-text-dim">
+                      Siswa masih terdaftar di {removeSummary.otherClassCount} kelas lain
+                      &mdash; akun tidak dihapus
+                    </div>
+                  )}
+                </div>
+
+                {(removeSummary.submissionCount > 0 || removeSummary.eventCount > 0) && removeSummary.isOrphan && (
+                  <div className="bg-amber/10 border-l-[3px] border-amber px-4 py-3 mb-3 text-[12.5px]">
+                    <strong>Peringatan data penelitian.</strong> Semua submission dan event
+                    siswa ini akan ikut terhapus karena akun dihapus permanen.
+                  </div>
+                )}
+
+                {removeSummary.eventCount > 0 && !removeSummary.isOrphan && (
+                  <div className="bg-amber/10 border-l-[3px] border-amber px-4 py-3 mb-3 text-[12.5px]">
+                    <strong>Peringatan data penelitian.</strong>{" "}
+                    {removeSummary.eventCount} event penelitian di kelas ini akan dihapus.
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="flex gap-2 mt-2">
+              {removeSummary && (
+                <Button
+                  onClick={handleConfirmRemoveStudent}
+                  disabled={removing}
+                  className="!bg-rust !text-white hover:!bg-rust/90 disabled:!opacity-50"
+                >
+                  {removing ? "Menghapus..." : "Hapus siswa"}
+                </Button>
+              )}
+              <Button variant="ghost" onClick={cancelRemoveStudent} disabled={removing}>
+                Batal
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
       {/* Class list */}
       {loaded && classes.length === 0 && !creating && (
         <Card className="p-8 text-center text-text-dim text-[13.5px]">
@@ -874,6 +1178,13 @@ export default function KelolaKelasPage() {
                   onClick={() => handleToggleMembers(k.id)}
                 >
                   {activeKelas === k.id ? "Tutup" : "Lihat siswa"}
+                </Button>
+                <Button
+                  variant="sm"
+                  onClick={() => startDeleteClass(k.id)}
+                  className="!text-rust !border-rust/30 hover:!bg-rust/5"
+                >
+                  Hapus kelas
                 </Button>
               </div>
             </div>
@@ -967,7 +1278,7 @@ export default function KelolaKelasPage() {
                               <td className="px-3 py-1.5 font-mono text-[12px] text-text-dim">
                                 {m.user.username || m.user.email}
                               </td>
-                              <td className="px-3 py-1.5 text-right">
+                              <td className="px-3 py-1.5 text-right whitespace-nowrap">
                                 <button
                                   className="text-[11.5px] text-pcb hover:underline disabled:opacity-50"
                                   onClick={() =>
@@ -978,6 +1289,15 @@ export default function KelolaKelasPage() {
                                   {resetting === m.user.id
                                     ? "..."
                                     : "Reset pw"}
+                                </button>
+                                <span className="text-line mx-1.5">|</span>
+                                <button
+                                  className="text-[11.5px] text-rust hover:underline"
+                                  onClick={() =>
+                                    startRemoveStudent(k.id, m.user.id)
+                                  }
+                                >
+                                  Hapus
                                 </button>
                               </td>
                             </tr>
