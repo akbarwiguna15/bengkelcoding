@@ -696,6 +696,7 @@ export default function KelolaKelasPage() {
                   </Button>
                   <Button
                     variant="ghost"
+                    disabled={bulkCreating}
                     onClick={() => {
                       setBulkParsed(null);
                       setBulkError(null);
@@ -703,7 +704,7 @@ export default function KelolaKelasPage() {
                   >
                     Kembali
                   </Button>
-                  <Button variant="ghost" onClick={cancelBulk}>
+                  <Button variant="ghost" disabled={bulkCreating} onClick={cancelBulk}>
                     Batal
                   </Button>
                 </div>

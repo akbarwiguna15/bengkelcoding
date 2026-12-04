@@ -5,6 +5,8 @@ import { bulkCreateSchema } from "@/lib/validators";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 
+export const maxDuration = 30;
+
 const SAFE_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 
 function generatePassword(length = 6): string {
@@ -48,6 +50,7 @@ export async function POST(
   { params }: { params: Promise<{ kelasId: string }> }
 ) {
   try {
+    const t0 = Date.now();
     const session = await requireGuru();
     const { kelasId } = await params;
 
@@ -92,14 +95,18 @@ export async function POST(
     }
 
     const slug = await ensureSlug(kelasId, kelas.name);
+    const tSlug = Date.now();
 
     const passwords: string[] = [];
     const hashes: string[] = [];
     for (let i = 0; i < entries.length; i++) {
       const pw = generatePassword();
       passwords.push(pw);
-      hashes.push(await bcrypt.hash(pw, 12));
+      hashes.push(await bcrypt.hash(pw, 10));
     }
+    const tHash = Date.now();
+
+    const userIds = entries.map(() => crypto.randomUUID());
 
     const result = await prisma.$transaction(async (tx) => {
       // NIS uniqueness check INSIDE the transaction
@@ -109,10 +116,10 @@ export async function POST(
           where: { kelasId },
           select: { userId: true },
         });
-        const userIds = memberUserIds.map((m) => m.userId);
-        if (userIds.length > 0) {
+        const existingUserIds = memberUserIds.map((m) => m.userId);
+        if (existingUserIds.length > 0) {
           const existing = await tx.user.findMany({
-            where: { id: { in: userIds }, nis: { in: inputNisList } },
+            where: { id: { in: existingUserIds }, nis: { in: inputNisList } },
             select: { nis: true },
           });
           if (existing.length > 0) {
@@ -121,6 +128,7 @@ export async function POST(
           }
         }
       }
+      const tNisCheck = Date.now();
 
       const current = await tx.kelas.findUnique({
         where: { id: kelasId },
@@ -128,40 +136,49 @@ export async function POST(
       });
       let num = current?.lastStudentNum ?? 0;
 
-      const created: { name: string; nis: string | null; username: string; password: string }[] = [];
-
-      for (let i = 0; i < entries.length; i++) {
+      const userData = entries.map((e, i) => {
         num++;
         const username = `${slug}-${num.toString().padStart(2, "0")}`;
         const email = `${username}@siswa.bengkelkode.id`;
-
-        const user = await tx.user.create({
-          data: {
-            name: entries[i].name,
-            email,
-            username,
-            nis: entries[i].nis,
-            passwordHash: hashes[i],
-            role: "SISWA",
-          },
-        });
-
-        await tx.kelasMember.create({
-          data: { kelasId, userId: user.id },
-        });
-
-        created.push({
-          name: entries[i].name,
-          nis: entries[i].nis,
+        return {
+          id: userIds[i],
+          name: e.name,
+          email,
           username,
-          password: passwords[i],
-        });
-      }
+          nis: e.nis,
+          passwordHash: hashes[i],
+          role: "SISWA" as const,
+        };
+      });
+
+      await tx.user.createMany({ data: userData });
+      const tUsers = Date.now();
+
+      await tx.kelasMember.createMany({
+        data: userIds.map((uid) => ({ kelasId, userId: uid })),
+      });
+      const tMembers = Date.now();
 
       await tx.kelas.update({
         where: { id: kelasId },
         data: { lastStudentNum: num },
       });
+      const tUpdate = Date.now();
+
+      const created = userData.map((u, i) => ({
+        name: u.name,
+        nis: u.nis,
+        username: u.username,
+        password: passwords[i],
+      }));
+
+      console.log(
+        `[bulk-create] n=${entries.length} ` +
+        `slug=${tSlug - t0}ms hash=${tHash - tSlug}ms ` +
+        `nisCheck=${tNisCheck - tHash}ms users=${tUsers - tNisCheck}ms ` +
+        `members=${tMembers - tUsers}ms update=${tUpdate - tMembers}ms ` +
+        `total=${tUpdate - t0}ms`
+      );
 
       return created;
     }, { maxWait: 10000, timeout: 30000 });
