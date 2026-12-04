@@ -164,7 +164,7 @@ export async function POST(
       });
 
       return created;
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return NextResponse.json({ students: result }, { status: 201 });
   } catch (error) {
