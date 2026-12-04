@@ -20,6 +20,7 @@ interface MemberItem {
 interface PreviewStudent {
   name: string;
   email: string | null;
+  nis: string | null;
 }
 
 interface Credential {
@@ -551,6 +552,9 @@ export default function KelolaKelasPage() {
                           No
                         </th>
                         <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
+                          NIS
+                        </th>
+                        <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
                           Nama
                         </th>
                         <th className="text-left px-3 py-2 text-[11px] uppercase tracking-wider text-text-dim font-semibold">
@@ -562,6 +566,9 @@ export default function KelolaKelasPage() {
                       {importPreview.map((s, i) => (
                         <tr key={i} className="border-t border-line">
                           <td className="px-3 py-2 text-text-dim">{i + 1}</td>
+                          <td className="px-3 py-2 text-text-dim text-[12px] font-mono">
+                            {s.nis || "—"}
+                          </td>
                           <td className="px-3 py-2">{s.name}</td>
                           <td className="px-3 py-2 text-text-dim text-[12px] font-mono">
                             {s.email || "auto-generate"}
