@@ -594,9 +594,8 @@ export default function KelolaKelasPage() {
         <div>
           <h1 className="text-[20px] font-semibold mb-1">Kelola kelas</h1>
           <p className="text-[13.5px] text-text-dim max-w-[520px]">
-            Buat kelas baru dan kelola daftar siswa. Siswa bisa ditambahkan
-            lewat import file Excel/PDF, pembuatan massal, atau bergabung
-            mandiri memakai kode kelas.
+            Buat kelas baru dan kelola daftar siswa. Siswa ditambahkan
+            lewat import file Excel/PDF atau pembuatan massal.
           </p>
         </div>
         {!creating && (
@@ -1196,12 +1195,8 @@ export default function KelolaKelasPage() {
                   <div className="text-[13px] text-text-dim">Memuat...</div>
                 ) : members.length === 0 ? (
                   <div className="text-[13px] text-text-dim">
-                    Belum ada siswa di kelas ini. Tambah siswa atau bagikan
-                    kode kelas{" "}
-                    <span className="font-mono font-semibold text-text-primary">
-                      {k.joinCode}
-                    </span>{" "}
-                    ke siswa.
+                    Belum ada siswa di kelas ini. Tambah siswa lewat
+                    pembuatan massal atau import.
                   </div>
                 ) : (
                   <>

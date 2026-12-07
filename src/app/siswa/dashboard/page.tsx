@@ -198,7 +198,7 @@ export default function LatihanPage() {
         <h1 className="text-[20px] font-semibold mb-1">Latihan</h1>
         <div className="border border-dashed border-line p-12 text-center text-[13.5px] text-text-dim mt-6">
           Kamu belum terdaftar di kelas mana pun. Hubungi guru untuk
-          mendapatkan kode kelas.
+          didaftarkan ke kelas.
         </div>
       </div>
     );
