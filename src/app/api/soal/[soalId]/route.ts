@@ -31,6 +31,8 @@ export async function GET(
   }
 }
 
+const ALLOWED_STATUS_VALUES = new Set(["APPROVED", "REVISION_NEEDED", "ARCHIVED"]);
+
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ soalId: string }> }
@@ -39,6 +41,29 @@ export async function PATCH(
     await requireGuru();
     const { soalId } = await params;
     const body = await req.json();
+
+    if (body.status !== undefined) {
+      if (!ALLOWED_STATUS_VALUES.has(body.status)) {
+        return NextResponse.json(
+          { error: `Status "${body.status}" tidak valid` },
+          { status: 400 }
+        );
+      }
+
+      const current = await prisma.soal.findUnique({
+        where: { id: soalId },
+        select: { status: true },
+      });
+      if (!current) {
+        return NextResponse.json({ error: "Soal tidak ditemukan" }, { status: 404 });
+      }
+      if (current.status === body.status) {
+        return NextResponse.json(
+          { error: `Soal sudah berstatus ${body.status}` },
+          { status: 409 }
+        );
+      }
+    }
 
     const soal = await prisma.soal.update({
       where: { id: soalId },
@@ -50,6 +75,7 @@ export async function PATCH(
     if (error instanceof Error && error.message.includes("Forbidden")) {
       return NextResponse.json({ error: error.message }, { status: 403 });
     }
+    console.error("PATCH /api/soal/[soalId] error:", error);
     return NextResponse.json({ error: "Terjadi kesalahan" }, { status: 500 });
   }
 }

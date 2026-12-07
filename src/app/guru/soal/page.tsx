@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback } from "react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
 
 interface SoalItem {
@@ -29,21 +28,15 @@ const modelBadge: Record<string, { variant: "pcb" | "copper" | "reflect" | "ocea
 const diffLabel = (d: number) =>
   d <= 1 ? "Mudah" : d === 2 ? "Menengah" : "Sulit";
 
-function statusToBadge(status: string): { variant: "pending" | "ok" | "revisi"; label?: string } {
-  if (status === "APPROVED") return { variant: "ok", label: "disetujui — tayang" };
-  if (status === "REVISION_NEEDED") return { variant: "revisi", label: "perlu revisi" };
-  if (status === "ARCHIVED") return { variant: "revisi", label: "diarsipkan" };
-  return { variant: "pending" };
-}
-
 export default function VerifikasiSoalPage() {
   const [soalList, setSoalList] = useState<SoalItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [updating, setUpdating] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
-      const res = await fetch("/api/soal");
+      const res = await fetch("/api/soal?status=DRAFT");
       if (res.ok) {
         setSoalList(await res.json());
       }
@@ -58,15 +51,20 @@ export default function VerifikasiSoalPage() {
 
   async function updateStatus(id: string, newStatus: string) {
     setUpdating(id);
+    setUpdateError(null);
     try {
       const res = await fetch(`/api/soal/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus }),
       });
-      if (res.ok) {
-        await fetchData();
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+        throw new Error(err.error || `HTTP ${res.status}`);
       }
+      await fetchData();
+    } catch (e) {
+      setUpdateError(e instanceof Error ? e.message : "Gagal memperbarui status soal");
     } finally {
       setUpdating(null);
     }
@@ -85,13 +83,19 @@ export default function VerifikasiSoalPage() {
     <div className="animate-fade-in">
       <h1 className="text-[20px] font-semibold mb-1">Verifikasi soal</h1>
       <p className="text-[13.5px] text-text-dim mb-6 max-w-[520px]">
-        Soal baru tampil ke siswa setelah disetujui di sini. Edit langsung jika
-        ada bagian yang kurang tepat.
+        Soal yang baru dibuat menunggu verifikasi di sini. Setelah disetujui,
+        soal tayang ke siswa dan tidak lagi muncul di daftar ini.
       </p>
+
+      {updateError && (
+        <div className="bg-rust-soft border border-rust px-4 py-3 mb-4 text-[13px] text-rust">
+          <strong>Gagal:</strong> {updateError}
+        </div>
+      )}
 
       {soalList.length === 0 ? (
         <Card className="p-8 text-center text-text-dim text-[13.5px]">
-          Belum ada soal. Buat soal baru lewat menu &ldquo;Buat soal&rdquo;.
+          Tidak ada soal yang menunggu verifikasi.
         </Card>
       ) : (
         <div className="flex flex-col gap-3.5">
@@ -100,22 +104,18 @@ export default function VerifikasiSoalPage() {
               variant: "pcb" as const,
               label: soal.learningModel,
             };
-            const sBadge = statusToBadge(soal.status);
             const isUpdating = updating === soal.id;
 
             return (
               <Card key={soal.id} className="p-[18px_20px]">
-                <div className="flex justify-between items-start gap-4 mb-2.5">
-                  <div className="flex items-center gap-3 text-[11.5px] text-text-dim flex-wrap">
-                    <Badge variant={badge.variant}>{badge.label}</Badge>
-                    <span>{soal.topic}</span>
-                    <span>Sulit: {diffLabel(soal.difficulty)}</span>
-                    <span className="text-line">|</span>
-                    <span>
-                      {soal._count.testCases} test · {soal._count.submissions} submission
-                    </span>
-                  </div>
-                  <StatusBadge variant={sBadge.variant} label={sBadge.label} />
+                <div className="flex items-center gap-3 text-[11.5px] text-text-dim flex-wrap mb-2.5">
+                  <Badge variant={badge.variant}>{badge.label}</Badge>
+                  <span>{soal.topic}</span>
+                  <span>Sulit: {diffLabel(soal.difficulty)}</span>
+                  <span className="text-line">|</span>
+                  <span>
+                    {soal._count.testCases} test · {soal._count.submissions} submission
+                  </span>
                 </div>
 
                 <div className="text-[15px] font-semibold mb-1">{soal.title}</div>
@@ -133,7 +133,7 @@ export default function VerifikasiSoalPage() {
                   <Button
                     variant="approve"
                     onClick={() => updateStatus(soal.id, "APPROVED")}
-                    disabled={soal.status === "APPROVED" || isUpdating}
+                    disabled={isUpdating}
                   >
                     {isUpdating ? "Menyimpan..." : "Setujui & tayangkan"}
                   </Button>
