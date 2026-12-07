@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 
@@ -100,10 +99,7 @@ export default function LoginPage() {
           </form>
 
           <p className="text-[12.5px] text-text-dim text-center mt-4">
-            Belum punya akun?{" "}
-            <Link href="/register" className="text-pcb font-medium no-underline">
-              Daftar
-            </Link>
+            Akun dibuat oleh guru melalui halaman kelas.
           </p>
         </div>
       </div>

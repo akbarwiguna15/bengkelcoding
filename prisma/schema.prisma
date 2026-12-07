@@ -113,8 +113,10 @@ model Soal {
   starterHtml   String?       @db.Text @map("starter_html")
   language      String?
   regime        String?       @default("verbose") // 'silent' | 'verbose' — derived from materi, overridable by guru
-  relevantProps String[]      @default([]) @map("relevant_props")
-  estimatedMinutes Int?       @map("estimated_minutes") // guru estimate, fallback for timeRatio before class median is available
+  relevantProps       String[]  @default([]) @map("relevant_props")
+  targetSelectors     String[]  @default([]) @map("target_selectors")
+  targetComputedStyle Json?     @map("target_computed_style")
+  estimatedMinutes    Int?      @map("estimated_minutes")
   aiPromptUsed  String?       @db.Text @map("ai_prompt_used")
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")

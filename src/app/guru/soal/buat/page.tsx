@@ -194,6 +194,7 @@ export default function BuatSoalPage() {
   const [correcting, setCorrecting] = useState(false);
   const [manualHtml, setManualHtml] = useState("");
   const [manualProps, setManualProps] = useState("");
+  const [manualTargetSelectors, setManualTargetSelectors] = useState("");
   const [difficulty, setDifficulty] = useState(1);
   const [estimatedMinutes, setEstimatedMinutes] = useState("");
   const [regime, setRegime] = useState<"verbose" | "silent">("silent");
@@ -357,6 +358,9 @@ export default function BuatSoalPage() {
     if (manualHtml.trim()) payload.starterHtml = manualHtml.trim();
     if (manualProps.trim()) {
       payload.relevantProps = manualProps.split(",").map((p) => p.trim()).filter(Boolean);
+    }
+    if (manualTargetSelectors.trim()) {
+      payload.targetSelectors = manualTargetSelectors.split(",").map((s) => s.trim()).filter(Boolean);
     }
     if (estimatedMinutes) payload.estimatedMinutes = Number(estimatedMinutes);
     if (validTestCases.length > 0) payload.testCases = validTestCases;
@@ -782,6 +786,25 @@ export default function BuatSoalPage() {
                   value={manualProps}
                   onChange={(e) => setManualProps(e.target.value)}
                   placeholder="display, justify-content, align-items, gap"
+                  className="w-full border border-line bg-white px-3 py-2.5 text-[13.5px] font-sans mb-4 text-text-primary"
+                />
+              </>
+            )}
+
+            {/* Target selectors — untuk PROBLEM_SOLVING */}
+            {selectedModel === "PROBLEM_SOLVING" && (
+              <>
+                <label className="block text-[13px] font-semibold mb-1.5">
+                  Target CSS selectors{" "}
+                  <span className="font-normal text-text-dim">
+                    (elemen yang diperiksa, pisahkan dengan koma)
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  value={manualTargetSelectors}
+                  onChange={(e) => setManualTargetSelectors(e.target.value)}
+                  placeholder=".nav, .nav ul, .nav li"
                   className="w-full border border-line bg-white px-3 py-2.5 text-[13.5px] font-sans mb-4 text-text-primary"
                 />
               </>

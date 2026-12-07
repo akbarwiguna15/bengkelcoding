@@ -37,6 +37,8 @@ export const createSoalSchema = z.object({
   language: z.string().optional(),
   regime: z.string().optional(),
   relevantProps: z.array(z.string()).optional(),
+  targetSelectors: z.array(z.string()).optional(),
+  targetComputedStyle: z.record(z.string(), z.record(z.string(), z.string())).optional(),
   estimatedMinutes: z.number().min(1).optional(),
   testCases: z.array(z.object({
     input: z.string().min(1),
