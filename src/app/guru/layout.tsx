@@ -8,7 +8,7 @@ const guruNav = [
   { href: "/guru/kelas", label: "Kelola kelas" },
   { href: "/guru/soal/buat", label: "Buat soal" },
   { href: "/guru/soal", label: "Verifikasi soal" },
-  { href: "/guru/dashboard", label: "Rekap nilai", badge: 2 },
+  { href: "/guru/dashboard", label: "Rekap nilai" },
 ];
 
 export default function GuruLayout({ children }: { children: React.ReactNode }) {

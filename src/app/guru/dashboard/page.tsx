@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Tabs } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 
@@ -654,13 +654,15 @@ export default function RekapPage() {
       .catch(() => {});
   }, []);
 
+  const hasLoadedRef = useRef(false);
+
   const fetchRekap = useCallback((kelasId: string) => {
-    setRekapLoading(true);
-    setRekapData(null);
+    if (!hasLoadedRef.current) setRekapLoading(true);
     fetch(`/api/kelas/${kelasId}/rekap`)
       .then((r) => r.json())
       .then((data) => {
         if (data.kelas) setRekapData(data);
+        hasLoadedRef.current = true;
       })
       .catch(() => {})
       .finally(() => setRekapLoading(false));
