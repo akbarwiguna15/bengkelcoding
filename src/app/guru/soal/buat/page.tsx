@@ -202,6 +202,7 @@ export default function BuatSoalPage() {
     { label: "", property: "", expected: "", isHidden: false },
   ]);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [tcErrors, setTcErrors] = useState<Record<number, string>>({});
 
   useEffect(() => {
     const joined = selectedMateri.join(" ").toLowerCase();
@@ -230,6 +231,17 @@ export default function BuatSoalPage() {
     setManualTestCases((prev) =>
       prev.map((tc, i) => (i === index ? { ...tc, [field]: value } : tc))
     );
+    if (field === "property" && typeof value === "string") {
+      setTcErrors((prev) => {
+        const next = { ...prev };
+        if (/[{}.]/.test(value) || /\s/.test(value.trim())) {
+          next[index] = "Isi hanya nama properti CSS (contoh: background-color), tanpa selector atau kurung kurawal.";
+        } else {
+          delete next[index];
+        }
+        return next;
+      });
+    }
   }
 
   // AI drafts
@@ -328,6 +340,20 @@ export default function BuatSoalPage() {
 
   async function handleSubmitManual() {
     if (!manualTitle.trim() || !manualBody.trim() || !selectedModel || !selectedKelas) return;
+
+    const errors: Record<number, string> = {};
+    manualTestCases.forEach((tc, i) => {
+      if (!tc.property.trim()) return;
+      if (/[{}.]/.test(tc.property) || /\s/.test(tc.property.trim())) {
+        errors[i] = "Isi hanya nama properti CSS (contoh: background-color), tanpa selector atau kurung kurawal.";
+      }
+    });
+    if (Object.keys(errors).length > 0) {
+      setTcErrors(errors);
+      setSubmitError("Ada kolom properti yang belum benar. Perbaiki dulu sebelum mengirim.");
+      return;
+    }
+
     setLoading(true);
     setSubmitError(null);
 
@@ -824,57 +850,65 @@ export default function BuatSoalPage() {
                   <span className="w-[52px] text-center" title="Centang hanya untuk soal ujian — pada latihan, kriteria yang terlihat membantu siswa memperbaiki jawabannya">Sembunyi</span>
                   <span className="w-7" />
                 </div>
-                <p className="text-[10.5px] text-text-dim mb-2 -mt-0.5 px-0.5">
+                <p className="text-[10.5px] text-text-dim mb-1 -mt-0.5 px-0.5">
+                  <strong>Properti CSS</strong>: isi hanya nama propertinya, misal <code className="bg-pcb-soft px-1 py-0.5 text-[10px] font-mono">background-color</code>. Selector ditambahkan otomatis dari HTML.
+                </p>
+                <p className="text-[10.5px] text-text-dim mb-2 px-0.5">
                   Centang <strong>Sembunyi</strong> hanya untuk soal ujian — pada latihan, kriteria yang terlihat membantu siswa memperbaiki jawabannya.
                 </p>
 
                 {manualTestCases.map((tc, i) => (
-                  <div
-                    key={i}
-                    className="grid grid-cols-[1.2fr_1fr_1fr_auto_auto] gap-2 mb-2 items-center"
-                  >
-                    <input
-                      type="text"
-                      value={tc.label}
-                      onChange={(e) => updateTestCase(i, "label", e.target.value)}
-                      placeholder="Menu tersusun rata"
-                      className="border border-line bg-white px-2.5 py-2 text-[12.5px] font-sans text-text-primary"
-                    />
-                    <input
-                      type="text"
-                      value={tc.property}
-                      onChange={(e) => updateTestCase(i, "property", e.target.value)}
-                      placeholder="justify-content"
-                      className="border border-line bg-white px-2.5 py-2 text-[12.5px] font-mono text-text-primary"
-                    />
-                    <input
-                      type="text"
-                      value={tc.expected}
-                      onChange={(e) => updateTestCase(i, "expected", e.target.value)}
-                      placeholder="space-between"
-                      className="border border-line bg-white px-2.5 py-2 text-[12.5px] font-mono text-text-primary"
-                    />
-                    <label className="flex items-center justify-center w-[52px]">
+                  <div key={i} className="mb-2">
+                    <div className="grid grid-cols-[1.2fr_1fr_1fr_auto_auto] gap-2 items-center">
                       <input
-                        type="checkbox"
-                        checked={tc.isHidden}
-                        onChange={(e) => updateTestCase(i, "isHidden", e.target.checked)}
-                        className="w-4 h-4 cursor-pointer"
+                        type="text"
+                        value={tc.label}
+                        onChange={(e) => updateTestCase(i, "label", e.target.value)}
+                        placeholder="Menu tersusun rata"
+                        className="border border-line bg-white px-2.5 py-2 text-[12.5px] font-sans text-text-primary"
                       />
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => removeTestCase(i)}
-                      disabled={manualTestCases.length <= 1}
-                      className={cn(
-                        "w-7 h-7 flex items-center justify-center border border-line bg-white text-[14px] font-sans cursor-pointer",
-                        manualTestCases.length <= 1
-                          ? "opacity-30 cursor-not-allowed"
-                          : "hover:bg-rust-soft hover:border-rust hover:text-rust"
-                      )}
-                    >
-                      ×
-                    </button>
+                      <input
+                        type="text"
+                        value={tc.property}
+                        onChange={(e) => updateTestCase(i, "property", e.target.value)}
+                        placeholder="justify-content"
+                        className={cn(
+                          "border bg-white px-2.5 py-2 text-[12.5px] font-mono text-text-primary",
+                          tcErrors[i] ? "border-rust bg-rust-soft" : "border-line"
+                        )}
+                      />
+                      <input
+                        type="text"
+                        value={tc.expected}
+                        onChange={(e) => updateTestCase(i, "expected", e.target.value)}
+                        placeholder="space-between"
+                        className="border border-line bg-white px-2.5 py-2 text-[12.5px] font-mono text-text-primary"
+                      />
+                      <label className="flex items-center justify-center w-[52px]">
+                        <input
+                          type="checkbox"
+                          checked={tc.isHidden}
+                          onChange={(e) => updateTestCase(i, "isHidden", e.target.checked)}
+                          className="w-4 h-4 cursor-pointer"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => removeTestCase(i)}
+                        disabled={manualTestCases.length <= 1}
+                        className={cn(
+                          "w-7 h-7 flex items-center justify-center border border-line bg-white text-[14px] font-sans cursor-pointer",
+                          manualTestCases.length <= 1
+                            ? "opacity-30 cursor-not-allowed"
+                            : "hover:bg-rust-soft hover:border-rust hover:text-rust"
+                        )}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    {tcErrors[i] && (
+                      <div className="text-[11px] text-rust mt-1 px-0.5">{tcErrors[i]}</div>
+                    )}
                   </div>
                 ))}
 
@@ -885,6 +919,27 @@ export default function BuatSoalPage() {
                 >
                   + Tambah test case
                 </button>
+
+                {/* Preview kriteria yang akan tersimpan */}
+                {manualTestCases.some((tc) => tc.property.trim() && tc.expected.trim()) && (
+                  <div className="mt-3 border border-dashed border-line bg-white p-3">
+                    <div className="text-[11px] font-semibold text-text-dim uppercase tracking-wider mb-1.5">Pratinjau kriteria yang akan tersimpan</div>
+                    {manualTestCases
+                      .filter((tc) => tc.property.trim() && tc.expected.trim())
+                      .map((tc, i) => {
+                        const firstTag = manualHtml.trim().match(/<([a-z][a-z0-9]*)\b[^>]*class\s*=\s*["']([^"']+)["']/i);
+                        const sel = firstTag ? `.${firstTag[2].split(/\s+/)[0]}` : "body > *:first-child";
+                        return (
+                          <div key={i} className="font-mono text-[11.5px] text-text-primary leading-relaxed">
+                            <span className="text-text-dim">{sel}</span>{" { "}
+                            <span className="font-semibold">{tc.property.trim()}</span>
+                            {" } === "}
+                            <span className="text-pcb">{tc.expected.trim()}</span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
               </div>
             )}
 

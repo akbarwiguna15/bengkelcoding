@@ -35,6 +35,7 @@ interface CssTestResult {
   passed: boolean;
   actual: string;
   expected: string;
+  error?: string;
 }
 
 function normalizePx(val: string): string {
@@ -83,12 +84,12 @@ function evaluateCssInIframe(
             selector = "body > *:first-child";
             property = tc.input.trim();
           } else {
-            results.push({ testCaseId: tc.id, label: tc.label, passed: false, actual: "parse error", expected: tc.expected });
+            results.push({ testCaseId: tc.id, label: tc.label, passed: false, actual: "", expected: tc.expected, error: "Kriteria tidak bisa diurai — format input salah" });
             continue;
           }
           const el = doc.querySelector(selector);
           if (!el) {
-            results.push({ testCaseId: tc.id, label: tc.label, passed: false, actual: "element not found", expected: tc.expected });
+            results.push({ testCaseId: tc.id, label: tc.label, passed: false, actual: "", expected: tc.expected, error: `Elemen "${selector}" tidak ditemukan di HTML` });
             continue;
           }
           const computed = iframe.contentWindow!.getComputedStyle(el);
@@ -154,7 +155,7 @@ export function ProblemSolvingEditor({
     total: number;
     score: number;
     failedCriteria: string[];
-    details: { label: string; passed: boolean }[];
+    details: { label: string; passed: boolean; error?: string }[];
   } | null>(null);
 
   const { record } = useEventRecorder(studentId, classId, soalId, attemptId);
@@ -370,6 +371,7 @@ export function ProblemSolvingEditor({
       const submission = await subRes.json();
 
       let result: { testResults: { passed: boolean; label: string }[]; score: number; testsPassed: number; testsTotal: number };
+      let clientErrors: Map<string, string> = new Map();
 
       if (language === "css" || language === "html") {
         console.log("[DEBUG-EVAL] Fetching test cases from /api/soal/" + soalId);
@@ -390,6 +392,9 @@ export function ProblemSolvingEditor({
 
         const cssResults = await evaluateCssInIframe(starterHtml, code, testCases);
         console.log("[DEBUG-EVAL] cssResults count:", cssResults.length, "passed:", cssResults.filter(r => r.passed).length);
+        for (const cr of cssResults) {
+          if (cr.error) clientErrors.set(cr.testCaseId, cr.error);
+        }
 
         const runRes = await fetch(`/api/submissions/${submission.id}/run`, {
           method: "POST",
@@ -412,11 +417,14 @@ export function ProblemSolvingEditor({
 
       const passed: number = result.testsPassed ?? 0;
       const total: number = result.testsTotal ?? 0;
-      const allTests: { passed: boolean; label: string }[] = result.testResults ?? [];
+      const allTests: { passed: boolean; label: string; testCaseId?: string }[] = result.testResults ?? [];
       const failedCriteria: string[] = allTests
         .filter((t) => !t.passed)
         .map((t) => t.label);
-      const details = allTests.map((t) => ({ label: t.label, passed: t.passed }));
+      const details = allTests.map((t) => {
+        const err = t.testCaseId ? clientErrors.get(t.testCaseId) : undefined;
+        return { label: t.label, passed: t.passed, error: err };
+      });
 
       setSubmitResult({ passed, total, score: result.score ?? 0, failedCriteria, details });
       record("submit_result", { passed, total, failedCriteria });
@@ -588,8 +596,9 @@ export function ProblemSolvingEditor({
                   {submitResult.details.length > 0 && (
                     <div className="mt-1 space-y-0.5">
                       {submitResult.details.map((d, i) => (
-                        <div key={i} className={`text-[11px] ${d.passed ? "text-[#4aba80]" : "text-[#e0967a]"}`}>
-                          {d.passed ? "✓" : "✗"} {d.label}
+                        <div key={i} className={`text-[11px] ${d.error ? "text-[#c0a870]" : d.passed ? "text-[#4aba80]" : "text-[#e0967a]"}`}>
+                          {d.error ? "⚠" : d.passed ? "✓" : "✗"} {d.label}
+                          {d.error && <span className="ml-1 opacity-80">— {d.error}</span>}
                         </div>
                       ))}
                     </div>
