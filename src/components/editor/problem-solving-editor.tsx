@@ -70,6 +70,8 @@ function evaluateCssInIframe(
         const doc = iframe.contentDocument;
         if (!doc) throw new Error("no document");
         const results: CssTestResult[] = [];
+        const dummy = doc.createElement("div");
+        doc.body.appendChild(dummy);
         for (const tc of testCases) {
           const match = tc.input.match(/^([^{]+)\{\s*([^}\s]+)\s*\}$/);
           let selector: string;
@@ -91,15 +93,19 @@ function evaluateCssInIframe(
           }
           const computed = iframe.contentWindow!.getComputedStyle(el);
           const raw = computed.getPropertyValue(property).trim();
+          dummy.style.cssText = "";
+          dummy.style.setProperty(property, tc.expected);
+          const expectedRaw = iframe.contentWindow!.getComputedStyle(dummy).getPropertyValue(property).trim();
           const shouldRound = hasOnlyIntegerPx(tc.expected);
-          const actual = shouldRound ? normalizePx(raw) : raw;
-          const expected = shouldRound ? normalizePx(tc.expected) : tc.expected;
+          const normalizedActual = shouldRound ? normalizePx(raw) : raw;
+          const normalizedExpected = shouldRound ? normalizePx(expectedRaw) : expectedRaw;
           results.push({
             testCaseId: tc.id, label: tc.label,
-            passed: actual === expected,
-            actual, expected: tc.expected,
+            passed: normalizedActual === normalizedExpected,
+            actual: raw, expected: tc.expected,
           });
         }
+        dummy.remove();
         clearTimeout(timeout);
         document.body.removeChild(iframe);
         resolve(results);
